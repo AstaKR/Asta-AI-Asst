@@ -55,15 +55,14 @@ function PasswordCard() {
   );
 }
 
-function PhoneCard() {
+function EmailCard() {
   const { user, refresh } = useAuth();
-  const current = user?.phone_number ?? null;
-  const [editing, setEditing] = useState(!current);
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState(user?.email ?? "");
   const [code, setCode] = useState("");
   const [sentTo, setSentTo] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const confirmed = !!user?.email_verified && email.trim().toLowerCase() === (user?.email ?? "").toLowerCase();
 
   async function run(fn: () => Promise<void>, fallback: string) {
     setBusy(true);
@@ -79,60 +78,46 @@ function PhoneCard() {
 
   return (
     <Card>
-      <Text style={styles.label}>Mobile number</Text>
-      <Muted style={{ marginBottom: 12 }}>Add your number so people can call you by it. We verify it with an SMS code.</Muted>
+      <Text style={styles.label}>Email</Text>
+      <Muted style={{ marginBottom: 12 }}>Confirm your email so you can reset a forgotten password. We send a code to it.</Muted>
       {error ? <Banner tone="danger">{error}</Banner> : null}
-      {current && !editing ? (
+      {!sentTo ? (
         <>
-          <Text style={{ fontSize: 16, fontWeight: "600", marginBottom: 10 }}>{current} · Verified</Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button label="Change" variant="secondary" onPress={() => setEditing(true)} style={{ flex: 1 }} />
+          <Field label="Email address" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" value={email} onChangeText={setEmail} maxLength={254} />
+          {confirmed ? (
+            <Text style={{ fontWeight: "600" }}>Confirmed</Text>
+          ) : (
             <Button
-              label="Remove"
-              variant="secondary"
-              disabled={busy}
-              style={{ flex: 1 }}
+              label={email.trim().toLowerCase() === (user?.email ?? "").toLowerCase() ? "Email me a code" : "Save and email me a code"}
+              busy={busy}
+              disabled={!email.includes("@")}
               onPress={() =>
                 run(async () => {
-                  await api.removePhone();
-                  await refresh();
-                  setEditing(true);
-                }, "Could not remove the number")
+                  const changed = email.trim().toLowerCase() !== (user?.email ?? "").toLowerCase();
+                  setSentTo((await api.requestEmailCode(changed ? email.trim() : undefined)).sent_to);
+                }, "Could not send the code")
               }
             />
-          </View>
-        </>
-      ) : !sentTo ? (
-        <>
-          <Field label="Mobile number (India, +91)" placeholder="98765 43210" keyboardType="phone-pad" autoComplete="tel" value={phone} onChangeText={setPhone} maxLength={16} />
-          <Button
-            label="Send code"
-            busy={busy}
-            disabled={phone.replace(/\D/g, "").length < 10}
-            onPress={() => run(async () => setSentTo((await api.requestPhoneCode(phone)).sent_to), "Could not send the code")}
-          />
-          {current ? <Button label="Cancel" variant="secondary" onPress={() => setEditing(false)} style={{ marginTop: 10 }} /> : null}
+          )}
         </>
       ) : (
         <>
           <Muted style={{ marginBottom: 8 }}>Code sent to {sentTo}.</Muted>
-          <Field label="6-digit code" keyboardType="number-pad" autoComplete="sms-otp" textContentType="oneTimeCode" value={code} onChangeText={setCode} maxLength={8} />
+          <Field label="6-digit code" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" value={code} onChangeText={setCode} maxLength={8} />
           <Button
-            label="Verify number"
+            label="Confirm email"
             busy={busy}
             disabled={code.trim().length < 4}
             onPress={() =>
               run(async () => {
-                await api.verifyPhone(phone, code.trim());
+                await api.verifyEmail(code.trim());
                 await refresh();
                 setSentTo("");
                 setCode("");
-                setPhone("");
-                setEditing(false);
               }, "Could not verify the code")
             }
           />
-          <Button label="Change number" variant="secondary" onPress={() => setSentTo("")} style={{ marginTop: 10 }} />
+          <Button label="Change email" variant="secondary" onPress={() => setSentTo("")} style={{ marginTop: 10 }} />
         </>
       )}
     </Card>
@@ -167,7 +152,7 @@ export default function Settings() {
     <Screen>
       <ScrollView>
         <PlanCard />
-        <PhoneCard />
+        <EmailCard />
         <PasswordCard />
         {msg ? <Banner tone="info">{msg}</Banner> : null}
         <Card>

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { ApiError, api, setAuthToken } from "./api";
 import { getApiUrl, loadServerUrl, saveServerUrl } from "./config";
+import { registerForPush, unregisterPush } from "./lib/push";
 import type { User } from "./types";
 
 const TOKEN_KEY = "api_token";
@@ -24,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const signOut = useCallback(async () => {
+    await unregisterPush();
     await api.logout().catch(() => undefined);
     setAuthToken(null);
     await SecureStore.deleteItemAsync(TOKEN_KEY);
@@ -73,6 +75,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [user, signOut],
   );
+
+  // Register this phone for incoming-call notifications whenever someone is signed in.
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) void registerForPush();
+  }, [userId]);
 
   const value = useMemo(
     () => ({ user, loading, signIn, signOut, refresh, changeServer }),

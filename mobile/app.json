@@ -2,7 +2,7 @@
   "expo": {
     "name": "Asta Talk",
     "slug": "asta-ai-transuator",
-    "scheme": "aicalltranslator",
+    "scheme": "asta-talk",
     "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -65,6 +65,10 @@
         }
       ],
       "expo-router",
+      [
+        "expo-notifications",
+        { "color": "#f5a623", "defaultChannel": "calls" }
+      ],
       "expo-secure-store",
       [
         "expo-build-properties",

@@ -3,10 +3,23 @@ import { InstrumentSans_500Medium, InstrumentSans_700Bold } from "@expo-google-f
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 
 import { AuthProvider } from "../auth";
-import { colors, fonts } from "../components/ui";
+import { Button, colors, fonts } from "../components/ui";
+
+/** expo-router shows this when any screen crashes, instead of closing the app. */
+export function ErrorBoundary({ retry }: { error: Error; retry: () => void }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.canvas, justifyContent: "center", padding: 28 }} accessibilityRole="alert">
+      <Text style={{ fontFamily: fonts.display, fontSize: 26, color: colors.ink }}>Something went wrong</Text>
+      <Text style={{ fontFamily: fonts.sans, color: colors.muted, marginTop: 8, marginBottom: 20 }}>
+        The screen hit an unexpected problem. Your account and calls are safe.
+      </Text>
+      <Button label="Try again" onPress={retry} />
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const [loaded, failed] = useFonts({ Fraunces_700Bold, Fraunces_900Black, InstrumentSans_500Medium, InstrumentSans_700Bold });

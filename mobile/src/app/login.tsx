@@ -15,7 +15,7 @@ export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sentTo, setSentTo] = useState("");
   const [notice, setNotice] = useState("");
@@ -48,9 +48,9 @@ export default function Login() {
       const { token, ...user } =
         mode === "login"
           ? await api.login(username.trim(), password)
-          : await api.register(username.trim(), password, name.trim() || undefined);
+          : await api.register(username.trim(), password, email.trim(), name.trim() || undefined);
       await signIn(token, user);
-      // New accounts land on Settings so they can add a mobile number for calls.
+      // New accounts land on Settings so they can confirm their email (needed to reset a forgotten password).
       router.replace(mode === "register" ? "/settings" : "/home");
     }, "Something went wrong");
 
@@ -75,20 +75,20 @@ export default function Login() {
               {!sentTo ? (
                 <>
                   <Muted style={{ marginBottom: 12 }}>
-                    Enter the mobile number saved in your account Settings. We send a code to it by SMS. If you never added a number, ask an administrator.
+                    Enter the email you confirmed in your account Settings. We email you a code. If you never confirmed an email, ask an administrator.
                   </Muted>
-                  <Field label="Mobile number" placeholder="98765 43210" keyboardType="phone-pad" autoComplete="tel" value={phone} onChangeText={setPhone} maxLength={16} />
+                  <Field label="Email" placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" value={email} onChangeText={setEmail} maxLength={254} />
                   <Button
                     label="Send code"
                     busy={busy}
-                    disabled={phone.replace(/\D/g, "").length < 10}
-                    onPress={() => run(async () => setSentTo((await api.requestPasswordReset(phone)).sent_to), "Could not send the code")}
+                    disabled={!email.includes("@")}
+                    onPress={() => run(async () => setSentTo((await api.requestPasswordReset(email.trim())).sent_to), "Could not send the code")}
                   />
                 </>
               ) : (
                 <>
-                  <Muted style={{ marginBottom: 12 }}>If that number belongs to an account, a code was sent to {sentTo}.</Muted>
-                  <Field label="6-digit code" keyboardType="number-pad" autoComplete="sms-otp" textContentType="oneTimeCode" value={code} onChangeText={setCode} maxLength={8} />
+                  <Muted style={{ marginBottom: 12 }}>If that email is confirmed on an account, a code was sent to {sentTo}.</Muted>
+                  <Field label="6-digit code" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" value={code} onChangeText={setCode} maxLength={8} />
                   <Field label="New password (8+ characters)" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" value={password} onChangeText={setPassword} maxLength={128} />
                   <Button
                     label="Set new password"
@@ -96,13 +96,13 @@ export default function Login() {
                     disabled={code.trim().length < 4 || password.length < 8}
                     onPress={() =>
                       run(async () => {
-                        await api.confirmPasswordReset(phone, code.trim(), password);
+                        await api.confirmPasswordReset(email.trim(), code.trim(), password);
                         go("login");
                         setNotice("Password changed. Sign in with your new password.");
                       }, "Could not reset the password")
                     }
                   />
-                  <Button label="Use a different number" variant="secondary" onPress={() => setSentTo("")} style={{ marginTop: 10 }} />
+                  <Button label="Use a different email" variant="secondary" onPress={() => setSentTo("")} style={{ marginTop: 10 }} />
                 </>
               )}
               <Pressable onPress={() => go("login")} style={{ marginTop: 14 }}>
@@ -121,6 +121,9 @@ export default function Login() {
                 onChangeText={setUsername}
                 maxLength={30}
               />
+              {!isLogin ? (
+                <Field label="Email" placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" value={email} onChangeText={setEmail} maxLength={254} />
+              ) : null}
               {!isLogin ? <Field label="Name shown on calls" value={name} onChangeText={setName} maxLength={60} /> : null}
               <Field
                 label="Password"
@@ -136,7 +139,7 @@ export default function Login() {
                 label={isLogin ? "Sign in" : "Create account"}
                 onPress={submit}
                 busy={busy}
-                disabled={username.trim().length < 3 || password.length < (isLogin ? 1 : 8)}
+                disabled={username.trim().length < 3 || password.length < (isLogin ? 1 : 8) || (!isLogin && !email.includes("@"))}
               />
               {isLogin ? (
                 <Pressable onPress={() => go("reset")} style={{ marginTop: 14 }}>
