@@ -95,3 +95,25 @@ def test_staff_cannot_issue_code(make_business):
     _, _, staff = make_business()
     res = staff.post("/api/business/devices/pairing-code/", {"device_name": "X", "staff_language": "en"}, format="json")
     assert res.status_code == 403
+
+
+# ---- review fixes ----
+
+def test_lost_claim_race_issues_no_second_device(make_business, monkeypatch):
+    _, owner, _ = make_business()
+    code = issue(owner)
+    monkeypatch.setattr("business.counter_views._claim_code", lambda record: False)
+    assert pair(code).status_code == 400
+    assert CounterDevice.objects.count() == 0
+
+
+def test_tablet_can_unpair_itself_with_the_staff_pin(make_business):
+    _, owner, _ = make_business()
+    owner.put("/api/business/pin/", {"pin": "4321"}, format="json")
+    tab = device_client(pair(issue(owner)).json()["token"])
+    assert tab.post("/api/counter/unpair/", {"pin": "0000"}, format="json").status_code == 400
+    assert tab.post("/api/counter/unpair/", {"pin": "4321"}, format="json").status_code == 204
+    assert CounterDevice.objects.get().revoked_at is not None
+    assert tab.post("/api/counter/heartbeat/", format="json").status_code == 401
+    # the slot is free again
+    assert pair(issue(owner, name="Again")).status_code == 200

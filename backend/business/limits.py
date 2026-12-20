@@ -46,19 +46,27 @@ def minutes_this_month(business: Business, now: datetime | None = None) -> float
 
 
 def refresh_status(business: Business, now: datetime | None = None) -> str:
-    """Move the business to the state its dates imply, save it, and return it."""
+    """Move the business to the state its dates imply, save it, and return it.
+
+    The save is conditional on the status we read, so a payment that lands at the same moment (the webhook
+    sets ACTIVE) is never overwritten by a stale "locked": when the row has changed we adopt the new state."""
     now = now or timezone.now()
     before = (business.status, business.grace_until)
-    if business.status == Business.Status.TRIAL and now > business.trial_ends_at:
-        business.status = Business.Status.LOCKED
-    elif business.status in (Business.Status.ACTIVE, Business.Status.GRACE) and business.period_end and now > business.period_end:
-        if business.grace_until is None:
-            business.grace_until = business.period_end + timedelta(days=GRACE_DAYS)
-        business.status = Business.Status.LOCKED if now > business.grace_until else Business.Status.GRACE
-    if business.status == Business.Status.GRACE and business.grace_until and now > business.grace_until:
-        business.status = Business.Status.LOCKED
-    if (business.status, business.grace_until) != before:
-        business.save(update_fields=["status", "grace_until"])
+    status, grace_until = business.status, business.grace_until
+    if status == Business.Status.TRIAL and now > business.trial_ends_at:
+        status = Business.Status.LOCKED
+    elif status in (Business.Status.ACTIVE, Business.Status.GRACE) and business.period_end and now > business.period_end:
+        if grace_until is None:
+            grace_until = business.period_end + timedelta(days=GRACE_DAYS)
+        status = Business.Status.LOCKED if now > grace_until else Business.Status.GRACE
+    if status == Business.Status.GRACE and grace_until and now > grace_until:
+        status = Business.Status.LOCKED
+    if (status, grace_until) != before:
+        changed = Business.objects.filter(pk=business.pk, status=before[0], grace_until=before[1]).update(status=status, grace_until=grace_until)
+        if changed:
+            business.status, business.grace_until = status, grace_until
+        else:
+            business.refresh_from_db(fields=["status", "grace_until", "period_end", "plan"])
     return business.status
 
 

@@ -49,16 +49,37 @@ def _entity(event: dict) -> dict:
 
 
 def apply_event(event: dict, event_id: str) -> bool:
-    """Apply one webhook event once. False when this event id was already seen."""
+    """Apply one webhook event once. False when this event id was already applied.
+
+    The "seen" marker and the change commit together: if applying fails, the marker is rolled back so
+    Razorpay's retry of the same event is applied rather than dropped."""
     try:
         with transaction.atomic():
             WebhookEvent.objects.create(event_id=event_id)
+            _apply(event)
     except IntegrityError:
         return False
+    return True
+
+
+def _find_business(entity: dict) -> Business | None:
+    """By subscription id, else by the business id we put in the subscription's notes (an old subscription
+    keeps renewing even after the owner started a new checkout)."""
+    qs = Business.objects.select_for_update().select_related("plan")
+    if entity.get("id"):
+        biz = qs.filter(razorpay_subscription_id=entity["id"]).first()
+        if biz:
+            return biz
+    notes = entity.get("notes") or {}
+    bid = notes.get("business_id") if isinstance(notes, dict) else None
+    return qs.filter(id=int(bid)).first() if str(bid or "").isdigit() else None
+
+
+def _apply(event: dict) -> None:
     entity = _entity(event)
-    biz = Business.objects.select_related("plan").filter(razorpay_subscription_id=entity.get("id", "")).first() if entity.get("id") else None
+    biz = _find_business(entity)
     if biz is None:
-        return True
+        return
     name = event.get("event", "")
     now = timezone.now()
     if name in ("subscription.activated", "subscription.charged"):
@@ -72,11 +93,11 @@ def apply_event(event: dict, event_id: str) -> bool:
             biz.plan = plan
         biz.status = Business.Status.ACTIVE
         biz.grace_until = None
-        biz.save()
+        biz.razorpay_subscription_id = entity.get("id") or biz.razorpay_subscription_id
+        biz.save(update_fields=["period_end", "plan", "status", "grace_until", "razorpay_subscription_id"])
     elif name in ("subscription.halted", "subscription.pending"):
         if biz.status == Business.Status.ACTIVE:
             biz.status = Business.Status.GRACE
             biz.grace_until = now + timedelta(days=GRACE_DAYS)
             biz.save(update_fields=["status", "grace_until"])
     # cancelled / completed: access simply runs to period_end; unknown events are ignored.
-    return True

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { counterReducer, type CounterState, type Line } from "./counterState";
+import { counterReducer, createSessionGuard, type CounterState, type Line } from "./counterState";
 
 const line = (id: number, side: Line["side"] = "customer"): Line => ({ id, side, original: "வணக்கம்", translated: "Hello" });
 
@@ -54,5 +54,16 @@ describe("counterReducer", () => {
     vi.stubGlobal("sessionStorage", { setItem: set, getItem: vi.fn(), removeItem: vi.fn() });
     run({ phase: "idle" }, { type: "pickLanguage", code: "ta" }, { type: "addLine", line: line(1) }, { type: "reset" });
     expect(set).not.toHaveBeenCalled();
+  });
+});
+
+describe("createSessionGuard", () => {
+  it("drops work that started before a reset, lock or new customer", () => {
+    const guard = createSessionGuard();
+    const started = guard.current();
+    expect(guard.isCurrent(started)).toBe(true);
+    guard.bump();
+    expect(guard.isCurrent(started)).toBe(false);
+    expect(guard.isCurrent(guard.current())).toBe(true);
   });
 });

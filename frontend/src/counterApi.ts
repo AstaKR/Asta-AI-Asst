@@ -41,6 +41,7 @@ async function call<T>(path: string, method: string, body?: BodyInit | null, jso
   } catch {
     throw new ApiError(0, "No connection. Check the tablet's internet.");
   }
+  if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const code = data && typeof data === "object" ? (data as { code?: string }).code : undefined;
@@ -55,6 +56,7 @@ export const counterApi = {
   pair: (code: string) => post<{ token: string; device: { id: number; name: string } }>("/counter/pair/", { code }, false),
   config: () => call<CounterConfig>("/counter/config/", "GET"),
   heartbeat: () => call<CounterState>("/counter/heartbeat/", "POST"),
+  unpair: (pin: string) => call<void>("/counter/unpair/", "POST", JSON.stringify({ pin })),
   verifyPin: (pin: string) => post<{ ok: boolean }>("/counter/verify-pin/", { pin }),
   translate: (body: { text: string; source_language: string; target_language: string; speak: boolean }) => post<QuickResult>("/counter/translate/", body),
   speech: (file: Blob, name: string, fields: { source_language: string; target_language: string; speak: boolean; pair?: string }) => {

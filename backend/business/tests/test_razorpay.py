@@ -167,3 +167,49 @@ def test_buyable_counter_plans_listed_for_members(make_business, paid_plan):
     res = owner.get("/api/business/plans/")
     assert res.status_code == 200
     assert res.json() == [{"code": "counter-basic", "name": "Counter basic", "price_inr_month": 999, "counter_monthly_minutes": 2000, "counter_devices": 3}]
+
+
+# ---- review fixes ----
+
+def test_failed_apply_does_not_burn_the_event_id(biz, paid_plan, monkeypatch):
+    body = event("subscription.charged", "sub_123", current_end=epoch(30))
+    real = Plan.objects.filter
+    calls = {"n": 0}
+
+    def boom(*a, **k):
+        calls["n"] += 1
+        raise RuntimeError("db blip")
+
+    monkeypatch.setattr(Plan.objects, "filter", boom)
+    with pytest.raises(RuntimeError):
+        apply_event(body, "evt_retry")
+    monkeypatch.setattr(Plan.objects, "filter", real)
+    assert not WebhookEvent.objects.filter(event_id="evt_retry").exists()
+    assert apply_event(body, "evt_retry") is True
+    biz.refresh_from_db()
+    assert biz.status == "active"
+
+
+def test_signed_non_object_body_is_400(biz):
+    raw = b"[1,2]"
+    sig = hmac.new(SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    res = APIClient().post("/api/billing/razorpay/webhook/", raw, content_type="application/json", HTTP_X_RAZORPAY_SIGNATURE=sig)
+    assert res.status_code == 400
+
+
+def test_renewal_of_old_subscription_still_matches_via_notes_after_a_new_subscribe(biz, paid_plan):
+    Business.objects.filter(id=biz.id).update(razorpay_subscription_id="sub_NEW_unpaid")
+    body = event("subscription.charged", "sub_123", current_end=epoch(30))
+    body["payload"]["subscription"]["entity"]["notes"] = {"business_id": str(biz.id)}
+    assert apply_event(body, "evt_old_sub") is True
+    biz.refresh_from_db()
+    assert biz.status == "active" and biz.razorpay_subscription_id == "sub_123"
+
+
+def test_stale_refresh_does_not_lock_a_business_that_just_paid(biz, paid_plan):
+    Business.objects.filter(id=biz.id).update(status="grace", period_end=timezone.now() - timedelta(days=9), grace_until=timezone.now() - timedelta(days=1))
+    stale = Business.objects.get(id=biz.id)  # a tablet request loaded this row
+    post(event("subscription.charged", "sub_123", current_end=epoch(30)), event_id="paid")  # payment lands
+    assert refresh_status(stale) == "active"
+    biz.refresh_from_db()
+    assert biz.status == "active"

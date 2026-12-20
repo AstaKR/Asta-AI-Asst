@@ -16,6 +16,7 @@ urlpatterns = [
     path("counter/pair/", counter_views.PairView.as_view(), name="counter-pair"),
     path("counter/heartbeat/", counter_views.HeartbeatView.as_view(), name="counter-heartbeat"),
     path("counter/config/", counter_views.ConfigView.as_view(), name="counter-config"),
+    path("counter/unpair/", counter_views.UnpairView.as_view(), name="counter-unpair"),
     path("counter/verify-pin/", counter_views.VerifyPinView.as_view(), name="counter-verify-pin"),
     path("counter/translate/", counter_views.CounterTextView.as_view(), name="counter-translate"),
     path("counter/speech/", counter_views.CounterSpeechView.as_view(), name="counter-speech"),

@@ -42,3 +42,16 @@ export function counterReducer(state: CounterState, action: CounterAction): Coun
       return state.phase === "conversation" ? { ...state, lines: [...state.lines, action.line] } : state;
   }
 }
+
+/**
+ * Tells in-flight work (a translation or a voice request) whether the conversation it belongs to is still
+ * the current one. `bump` on every new customer, reset, lock and unpair so a late answer is dropped.
+ */
+export function createSessionGuard() {
+  let id = 0;
+  return {
+    current: () => id,
+    bump: () => ++id,
+    isCurrent: (started: number) => started === id,
+  };
+}

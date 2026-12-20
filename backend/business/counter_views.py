@@ -6,6 +6,7 @@ import json
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
 from django.core.cache import cache
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -26,6 +27,11 @@ WRONG_CODE_WINDOW_SECONDS = 3600
 BUSY = "The translator is busy. Please try again."
 MAX_WRONG_PINS = 5
 WRONG_PIN_WINDOW_SECONDS = 600
+
+
+def _claim_code(record: PairingCode) -> bool:
+    """Atomically mark the code used; False if someone else redeemed it first (one code, one tablet)."""
+    return PairingCode.objects.filter(pk=record.pk, used_at__isnull=True).update(used_at=timezone.now()) == 1
 
 
 class PairView(APIView):
@@ -49,10 +55,11 @@ class PairView(APIView):
         cap = biz.plan.counter_devices if biz.plan else 1
         if biz.devices.filter(revoked_at__isnull=True).count() >= cap:
             return Response({"detail": f"Your plan allows {cap} tablet(s). Remove one first."}, status=status.HTTP_409_CONFLICT)
-        token = generate_token()
-        device = CounterDevice.objects.create(business=biz, name=record.device_name, staff_language=record.staff_language, token_hash=hash_secret(token))
-        record.used_at = timezone.now()
-        record.save(update_fields=["used_at"])
+        with transaction.atomic():
+            if not _claim_code(record):
+                return Response({"detail": "That code is not valid or has expired. Ask the owner for a new one."}, status=status.HTTP_400_BAD_REQUEST)
+            token = generate_token()
+            device = CounterDevice.objects.create(business=biz, name=record.device_name, staff_language=record.staff_language, token_hash=hash_secret(token))
         return Response({"token": token, "device": {"id": device.id, "name": device.name}})
 
 
@@ -167,7 +174,25 @@ class RazorpayWebhookView(APIView):
         try:
             event = json.loads(raw)
         except ValueError:
+            event = None
+        if not isinstance(event, dict):
             return Response({"detail": "Bad body."}, status=status.HTTP_400_BAD_REQUEST)
         event_id = request.headers.get("X-Razorpay-Event-Id") or hashlib.sha256(raw).hexdigest()
         razorpay.apply_event(event, event_id)
         return Response({"ok": True})
+
+
+class UnpairView(APIView):
+    """The tablet gives up its own slot. Needs the staff PIN when one is set."""
+
+    authentication_classes = [DeviceAuthentication]
+    permission_classes = [IsCounterDevice]
+
+    def post(self, request):
+        device = request.auth
+        stored = device.business.counter_pin_hash
+        if stored and not check_password(str(request.data.get("pin", "")), stored):
+            return Response({"detail": "That PIN is not correct."}, status=status.HTTP_400_BAD_REQUEST)
+        device.revoked_at = timezone.now()
+        device.save(update_fields=["revoked_at"])
+        return Response(status=status.HTTP_204_NO_CONTENT)

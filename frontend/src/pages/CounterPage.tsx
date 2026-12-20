@@ -3,7 +3,7 @@ import { ApiError } from "../api";
 import type { QuickResult } from "../api";
 import { counterApi, counterToken, type CounterConfig } from "../counterApi";
 import { createIdleTimer } from "../lib/counterIdle";
-import { counterReducer, type Line } from "../lib/counterState";
+import { counterReducer, createSessionGuard, type Line } from "../lib/counterState";
 import { pickRecorderFormat } from "../lib/meetings";
 import { openMic, recordClip, releaseMic, startTurnLoop } from "../lib/mic";
 
@@ -44,6 +44,7 @@ export function CounterPage() {
   const nextId = useRef(1);
   const player = useRef<HTMLAudioElement | null>(null);
   const idle = useRef<ReturnType<typeof createIdleTimer> | null>(null);
+  const session = useRef(createSessionGuard());
 
   const settings: Settings = {
     staffLanguage: overrides.staffLanguage ?? config?.staff_language ?? "en",
@@ -112,25 +113,35 @@ export function CounterPage() {
 
   // A new customer (or a lock) always starts from a quiet tablet.
   useEffect(() => {
+    // Anything still in flight belongs to the previous customer: invalidate it and silence the voice.
+    session.current.bump();
     if (state.phase !== "conversation") {
       setHandsFree(false);
       setError("");
       player.current?.pause();
+      player.current = null;
     }
   }, [state.phase]);
 
-  const play = useCallback((r: Pick<QuickResult, "audio" | "audio_mime">) => {
-    if (!r.audio) return;
+  const play = useCallback((r: Pick<QuickResult, "audio" | "audio_mime">): Promise<void> => {
+    if (!r.audio) return Promise.resolve();
     player.current?.pause();
     const el = new Audio(`data:${r.audio_mime ?? "audio/wav"};base64,${r.audio}`);
     player.current = el;
-    void el.play().catch(() => undefined);
+    return new Promise((resolve) => {
+      el.onended = () => resolve();
+      el.onerror = () => resolve();
+      el.onpause = () => resolve();
+      el.play().catch(() => resolve());
+    });
   }, []);
 
   const speak = useCallback(
     async (text: string, lang: string) => {
+      const started = session.current.current();
       try {
-        play(await counterApi.speak({ text, language: lang }));
+        const v = await counterApi.speak({ text, language: lang });
+        if (session.current.isCurrent(started)) await play(v);
       } catch {
         /* voice is optional: the text stays on screen */
       }
@@ -140,13 +151,14 @@ export function CounterPage() {
 
   /** `side` = who spoke (hold-to-talk); undefined = decide from the language heard (hands-free). */
   const handleResult = useCallback(
-    (r: QuickResult, side?: "staff" | "customer") => {
+    async (r: QuickResult, side?: "staff" | "customer") => {
       const staff = settingsRef.current.staffLanguage;
       const who = side ?? (r.source_language === staff ? "staff" : "customer");
       dispatch({ type: "addLine", line: { id: nextId.current++, side: who, original: r.original, translated: r.translation } });
       setError("");
       idle.current?.poke();
-      if (settingsRef.current.voice && r.translation) void speak(r.translation, r.target_language);
+      // Wait for the voice to finish so hands-free listening never hears the tablet's own speech.
+      if (settingsRef.current.voice && r.translation) await speak(r.translation, r.target_language);
     },
     [speak],
   );
@@ -155,12 +167,15 @@ export function CounterPage() {
     async (blob: Blob, ext: string, side?: "staff" | "customer") => {
       const staff = settingsRef.current.staffLanguage;
       const customer = languageRef.current;
+      const started = session.current.current();
+      if (!customer) return;
       setBusy(true);
       try {
         const fields = side
           ? { source_language: side === "staff" ? staff : customer, target_language: side === "staff" ? customer : staff, speak: false }
           : { source_language: "auto", target_language: customer, speak: false, pair: `${staff},${customer}` };
-        handleResult(await counterApi.speech(blob, `speech.${ext}`, fields), side);
+        const r = await counterApi.speech(blob, `speech.${ext}`, fields);
+        if (session.current.isCurrent(started)) await handleResult(r, side);
       } catch (err) {
         fail(err);
       } finally {
@@ -172,10 +187,11 @@ export function CounterPage() {
 
   const sendText = async (text: string, side: "staff" | "customer") => {
     const staff = settings.staffLanguage;
+    const started = session.current.current();
     setBusy(true);
     try {
       const r = await counterApi.translate({ text, source_language: side === "staff" ? staff : language, target_language: side === "staff" ? language : staff, speak: false });
-      handleResult(r, side);
+      if (session.current.isCurrent(started)) await handleResult(r, side);
     } catch (err) {
       fail(err);
     } finally {
@@ -327,9 +343,19 @@ export function CounterPage() {
             setOverrides(merged);
             localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
           }}
-          onUnpair={() => {
+          onUnpair={async (pin) => {
+            try {
+              await counterApi.unpair(pin);
+            } catch (err) {
+              if (!(err instanceof ApiError && err.status === 401)) {
+                setError(err instanceof ApiError ? err.message : "Could not unpair. Try again.");
+                return;
+              }
+            }
             stopMic();
             counterToken.clear();
+            localStorage.removeItem(SETTINGS_KEY);
+            setOverrides({});
             setConfig(null);
             setShowSettings(false);
             dispatch({ type: "unpaired" });
@@ -413,7 +439,7 @@ function PairScreen({ onPaired }: { onPaired: () => void }) {
   );
 }
 
-function SettingsPanel({ settings, onChange, onClose, onUnpair }: { settings: Settings; onChange: (s: Partial<Settings>) => void; onClose: () => void; onUnpair: () => void }) {
+function SettingsPanel({ settings, onChange, onClose, onUnpair }: { settings: Settings; onChange: (s: Partial<Settings>) => void; onClose: () => void; onUnpair: (pin: string) => void | Promise<void> }) {
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
@@ -459,7 +485,7 @@ function SettingsPanel({ settings, onChange, onClose, onUnpair }: { settings: Se
                 {[60, 90, 180, 300].map((n) => <option key={n} value={n}>{n} seconds</option>)}
               </select>
             </label>
-            <button className="btn w-full" onClick={onUnpair}>Unpair this tablet</button>
+            <button className="btn w-full" onClick={() => void onUnpair(pin)}>Unpair this tablet</button>
             <p className="text-sm opacity-70">Tip: pin the browser to this page (Android “screen pinning” or kiosk mode) so customers cannot leave it.</p>
           </div>
         )}
