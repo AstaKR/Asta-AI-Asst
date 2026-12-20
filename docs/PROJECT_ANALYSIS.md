@@ -89,8 +89,11 @@ been measured is the full voice path (speech-to-text on a real recording) and a 
    start with the dev values.
 6. **Email is required for password reset but SMTP is not configured**, so the reset flow only prints codes in the log.
    Users without a confirmed email depend on an administrator.
-7. **Usage limits are global, not per user** (documented). One heavy user can exhaust the whole day's budget for
-   everyone; there is no per-user quota or billing connection (Razorpay not connected).
+7. **Plans exist but payments are not connected.** Per-user plans (`Plan`, `Subscription`, daily call minutes,
+   monthly meeting minutes, assistant requests, phone calls) are enforced when `PLANS_ENFORCED=true`, on top of global
+   daily budgets. But there is no payment: an administrator assigns plans by hand (Razorpay not connected), so there
+   is no way to earn money automatically yet. *(Corrected 2026-12-20: an earlier version of this file wrongly said
+   limits were global only.)*
 8. **Not proven on real devices.** The checklist still lists: real phone for the Android app, two real people on a
    Tamil↔Hindi call, in-call latency p50/p95, real SIP line, push notifications with the app closed.
 9. **Throttling is per process** unless Redis is configured (`LocMemCache` default) — with several workers the rate
@@ -126,7 +129,7 @@ been measured is the full voice path (speech-to-text on a real recording) and a 
 | Very broad feature set for one team: calls, dial, meetings, assistant, admin | Many features are "implemented, not verified" on real devices |
 | Strong automated testing: 219 + 72 + 33 tests, CI for backend/web/mobile | No end-to-end browser/phone test in CI |
 | Privacy-minded defaults: HttpOnly cookies, CSRF, 10-minute LiveKit tokens, per-listener track permissions, no transcript text in logs | Recording and meeting storage need a legal/retention policy before real use |
-| Budget guards: daily and per-call caps, cost estimates in admin | Caps are global, not per user |
+| Budget guards: global daily and per-call caps, per-user plans, cost estimates in admin | Plans are assigned by hand; no payments |
 | Flexible hosting: Docker, office Windows server, LiveKit Cloud | Windows server uses SQLite, full-reinstall updates |
 | Modern, distinctive UI (warm print theme, motion) and a Tamil-first audience | Heavy visual style needs an accessibility pass (contrast, reduced motion, screen readers) |
 | Clean separation: API / worker / web / mobile | Worker and meetings modules are large and need splitting |
@@ -138,7 +141,7 @@ been measured is the full voice path (speech-to-text on a real recording) and a 
 Ordered by value for a Tamil/Hindi-first product.
 
 **Quick wins (days)**
-1. **Per-user quotas and plans** (free minutes, paid plan), then connect Razorpay.
+1. **Connect payments** (Razorpay) to the existing plans: self-serve upgrade, renewal and invoices.
 2. **Phrasebook / favourites / history:** save translations, search, replay audio from cache.
 3. **Offline-friendly basics:** cache the last translations and language packs for the UI; queue translations when
    the network drops and send when it returns.
@@ -222,7 +225,7 @@ get consent before recording; disclose third-party processing (Sarvam, Gemini, A
    password; fix the stale docs (section 3.3 #12).
 2. **This week:** real-device test (phone + web) using the checklist; configure SMTP; add the admin health page and
    friendly provider errors.
-3. **Next:** per-user quotas, phrasebook/history, smart reply coach, voice assistant.
+3. **Next:** payments on the existing plans, phrasebook/history, smart reply coach, voice assistant.
 4. **Then:** PostgreSQL + Redis for any shared deployment, push-notification ringing, more languages.
 5. **Later:** group calls, telephony, domain glossaries.
 
