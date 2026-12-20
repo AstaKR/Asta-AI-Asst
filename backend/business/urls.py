@@ -1,9 +1,13 @@
 from django.urls import path
 
-from . import views
+from . import counter_views, views
 
 urlpatterns = [
     path("business/", views.BusinessCreateView.as_view(), name="business-create"),
     path("business/me/", views.BusinessMeView.as_view(), name="business-me"),
     path("business/pin/", views.BusinessPinView.as_view(), name="business-pin"),
+    path("business/devices/pairing-code/", views.PairingCodeView.as_view(), name="business-pairing-code"),
+    path("business/devices/<int:device_id>/", views.DeviceRevokeView.as_view(), name="business-device"),
+    path("counter/pair/", counter_views.PairView.as_view(), name="counter-pair"),
+    path("counter/heartbeat/", counter_views.HeartbeatView.as_view(), name="counter-heartbeat"),
 ]

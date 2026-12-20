@@ -9,6 +9,11 @@ class BusinessCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=120, trim_whitespace=True)
 
 
+class PairingCodeSerializer(serializers.Serializer):
+    device_name = serializers.CharField(max_length=80, trim_whitespace=True)
+    staff_language = serializers.ChoiceField(choices=["ta", "hi", "en"], default="en")
+
+
 class PinSerializer(serializers.Serializer):
     pin = serializers.CharField()
 
