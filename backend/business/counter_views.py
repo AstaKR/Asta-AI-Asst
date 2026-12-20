@@ -9,6 +9,8 @@ from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .auth import DeviceAuthentication, IsCounterDevice, generate_token, hash_secret
+from quick.views import QuickSpeakView, QuickSpeechView, QuickTextView
+
 from .models import CounterDevice, PairingCode
 
 MAX_WRONG_CODES = 5
@@ -52,3 +54,26 @@ class HeartbeatView(APIView):
         device.last_seen_at = timezone.now()
         device.save(update_fields=["last_seen_at"])
         return Response({"ok": True})
+
+
+class _CounterMixin:
+    """Runs the quick-translate code as the business's service user; usage is tagged with the tablet."""
+
+    authentication_classes = [DeviceAuthentication]
+    permission_classes = [IsCounterDevice]
+    throttle_scope = "counter"
+
+    def usage_extra(self, request) -> dict:
+        return {"device": request.auth}
+
+
+class CounterTextView(_CounterMixin, QuickTextView):
+    pass
+
+
+class CounterSpeechView(_CounterMixin, QuickSpeechView):
+    pass
+
+
+class CounterSpeakView(_CounterMixin, QuickSpeakView):
+    pass

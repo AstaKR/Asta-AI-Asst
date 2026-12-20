@@ -10,4 +10,7 @@ urlpatterns = [
     path("business/devices/<int:device_id>/", views.DeviceRevokeView.as_view(), name="business-device"),
     path("counter/pair/", counter_views.PairView.as_view(), name="counter-pair"),
     path("counter/heartbeat/", counter_views.HeartbeatView.as_view(), name="counter-heartbeat"),
+    path("counter/translate/", counter_views.CounterTextView.as_view(), name="counter-translate"),
+    path("counter/speech/", counter_views.CounterSpeechView.as_view(), name="counter-speech"),
+    path("counter/speak/", counter_views.CounterSpeakView.as_view(), name="counter-speak"),
 ]
