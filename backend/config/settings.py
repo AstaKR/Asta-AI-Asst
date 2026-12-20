@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "telephony",
     "integrations",
     "billing",
+    "business",
     "adminpanel",
 ]
 
@@ -314,6 +315,9 @@ SECRETS_ENCRYPTION_KEY = env("SECRETS_ENCRYPTION_KEY", "").strip()
 # ---------- Plans (billing app) and admin dashboard ----------
 # Per-user limits come from the user's plan (default: the plan marked is_default). Staff are not limited.
 PLANS_ENFORCED = env_bool("PLANS_ENFORCED", True)
+
+# ---------- Business counters ----------
+BUSINESS_TRIAL_DAYS = env_int("BUSINESS_TRIAL_DAYS", 14)
 # Cost estimates shown on the admin dashboard (INR). Check them against your provider invoices.
 COST_SARVAM_STT_INR_PER_HOUR = env_float("COST_SARVAM_STT_INR_PER_HOUR", 30.0)
 COST_SARVAM_TRANSLATE_INR_PER_10K_CHARS = env_float("COST_SARVAM_TRANSLATE_INR_PER_10K_CHARS", 20.0)
