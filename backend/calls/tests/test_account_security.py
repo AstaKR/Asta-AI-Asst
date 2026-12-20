@@ -1,51 +1,77 @@
-"""Username/password accounts: mobile-number linking and password change/reset."""
+"""Username/password accounts: email verification, password change and password reset by email."""
 
 import re
 
 import pytest
+from django.core import mail as django_mail
 from django.core.cache import cache
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from accounts import phone as phone_utils
-from accounts.models import PhoneNumber
+from accounts import mail as mail_utils
+from accounts.models import OTPChallenge, VerifiedEmail
 
-PHONE = "98765 43210"
-E164 = "+919876543210"
+EMAIL = "Asha@Example.com"
+EMAIL_NORMAL = "asha@example.com"
 PASSWORD = "correct-horse-42"
 NEW_PASSWORD = "another-horse-77"
 
 
 @pytest.fixture(autouse=True)
 def _settings(settings):
-    settings.SMS_BACKEND = "memory"
     settings.OTP_RESEND_SECONDS = 0
-    settings.OTP_MAX_PER_PHONE_PER_HOUR = 10
+    settings.OTP_MAX_PER_EMAIL_PER_HOUR = 10
     settings.OTP_MAX_ATTEMPTS = 3
-    phone_utils.OUTBOX.clear()
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
     cache.clear()
 
 
 def last_code() -> str:
-    return re.match(r"(\d+)", phone_utils.OUTBOX[-1][1]).group(1)
+    return re.search(r"\n\s+(\d{4,8})\n", django_mail.outbox[-1].body).group(1)
 
 
-def register(username="asha", want_token=True):
+def register(username="asha", email=EMAIL, want_token=True):
     client = APIClient()
     res = client.post(
         "/api/auth/register/",
-        {"username": username, "password": PASSWORD, "display_name": "Asha", "want_token": want_token},
+        {"username": username, "password": PASSWORD, "email": email, "display_name": "Asha", "want_token": want_token},
         format="json",
     )
     assert res.status_code == 201, res.content
     return client, res.json()
 
 
+def verify_email(client):
+    assert client.post("/api/auth/email/request/", {}, format="json").status_code == 200
+    res = client.post("/api/auth/email/verify/", {"code": last_code()}, format="json")
+    assert res.status_code == 200, res.content
+    django_mail.outbox.clear()
+    return res.json()
+
+
+@pytest.mark.django_db
+def test_register_requires_a_valid_email_and_mails_a_code():
+    anon = APIClient()
+    assert anon.post("/api/auth/register/", {"username": "asha", "password": PASSWORD}, format="json").status_code == 400
+    assert anon.post("/api/auth/register/", {"username": "asha", "password": PASSWORD, "email": "nope"}, format="json").status_code == 400
+    _, body = register()
+    assert body["email"] == EMAIL_NORMAL and body["email_verified"] is False
+    assert len(django_mail.outbox) == 1 and django_mail.outbox[0].to == [EMAIL_NORMAL]
+
+
+@pytest.mark.django_db
+def test_register_still_works_when_mail_cannot_be_sent(settings):
+    settings.EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    settings.EMAIL_HOST = ""
+    _, body = register()
+    assert body["email_verified"] is False
+
+
 @pytest.mark.django_db
 def test_register_returns_token_only_when_asked():
     _, with_token = register("asha", want_token=True)
-    assert with_token["token"] and with_token["phone_number"] is None
-    _, without = register("bala", want_token=False)
+    assert with_token["token"]
+    _, without = register("bala", email="bala@example.com", want_token=False)
     assert "token" not in without
 
 
@@ -60,51 +86,57 @@ def test_login_with_token_works_without_cookies():
 
 
 @pytest.mark.django_db
-def test_link_phone_number():
+def test_verify_email_with_the_mailed_code():
     client, _ = register()
-    assert client.post("/api/auth/phone/request/", {"phone": PHONE}, format="json").status_code == 200
-    assert phone_utils.OUTBOX[-1][0] == E164
-    res = client.post("/api/auth/phone/verify/", {"phone": PHONE, "code": last_code()}, format="json")
-    assert res.status_code == 200, res.content
-    assert res.json()["phone_number"] == E164
-    assert client.get("/api/auth/me/").json()["phone_number"] == E164
+    body = verify_email(client)
+    assert body["email_verified"] is True
+    assert client.get("/api/auth/me/").json()["email_verified"] is True
 
 
 @pytest.mark.django_db
-def test_link_phone_requires_sign_in():
-    assert APIClient().post("/api/auth/phone/request/", {"phone": PHONE}, format="json").status_code in (401, 403)
-
-
-@pytest.mark.django_db
-def test_wrong_code_does_not_link():
+def test_wrong_code_does_not_verify_and_locks_after_attempts():
     client, _ = register()
-    client.post("/api/auth/phone/request/", {"phone": PHONE}, format="json")
-    res = client.post("/api/auth/phone/verify/", {"phone": PHONE, "code": "000000"}, format="json")
-    assert res.status_code == 400 and res.json()["code"] == "otp_invalid"
-    assert not PhoneNumber.objects.exists()
+    for _ in range(3):
+        res = client.post("/api/auth/email/verify/", {"code": "000000"}, format="json")
+        assert res.status_code == 400 and res.json()["code"] == "otp_invalid"
+    # After the attempt limit even the right code is refused until a new one is requested.
+    res = client.post("/api/auth/email/verify/", {"code": last_code()}, format="json")
+    assert res.status_code == 400 and res.json()["code"] == "otp_locked"
+    assert not VerifiedEmail.objects.exists()
 
 
 @pytest.mark.django_db
-def test_number_linked_to_another_account_is_refused():
+def test_verify_requires_sign_in():
+    assert APIClient().post("/api/auth/email/request/", {}, format="json").status_code in (401, 403)
+
+
+@pytest.mark.django_db
+def test_changing_email_needs_new_verification():
+    client, _ = register()
+    verify_email(client)
+    res = client.post("/api/auth/email/request/", {"email": "new@example.com"}, format="json")
+    assert res.status_code == 200 and django_mail.outbox[-1].to == ["new@example.com"]
+    me = client.get("/api/auth/me/").json()
+    assert me["email"] == "new@example.com" and me["email_verified"] is False
+
+
+@pytest.mark.django_db
+def test_email_verified_by_another_account_is_refused():
     first, _ = register("asha")
-    first.post("/api/auth/phone/request/", {"phone": PHONE}, format="json")
-    first.post("/api/auth/phone/verify/", {"phone": PHONE, "code": last_code()}, format="json")
-    second, _ = register("bala")
-    res = second.post("/api/auth/phone/request/", {"phone": PHONE}, format="json")
-    assert res.status_code == 409 and res.json()["code"] == "phone_taken"
+    verify_email(first)
+    second, _ = register("bala", email="bala@example.com")
+    res = second.post("/api/auth/email/request/", {"email": EMAIL}, format="json")
+    assert res.status_code == 409 and res.json()["code"] == "email_taken"
 
 
 @pytest.mark.django_db
-def test_change_and_remove_number():
+def test_verify_code_cannot_be_used_to_reset_a_password():
     client, _ = register()
-    client.post("/api/auth/phone/request/", {"phone": PHONE}, format="json")
-    client.post("/api/auth/phone/verify/", {"phone": PHONE, "code": last_code()}, format="json")
-    client.post("/api/auth/phone/request/", {"phone": "91234 56780"}, format="json")
-    res = client.post("/api/auth/phone/verify/", {"phone": "91234 56780", "code": last_code()}, format="json")
-    assert res.json()["phone_number"] == "+919123456780"
-    assert PhoneNumber.objects.count() == 1
-    assert client.delete("/api/auth/phone/verify/").json()["phone_number"] is None
-    assert not PhoneNumber.objects.exists()
+    verify_email(client)
+    client.post("/api/auth/email/request/", {}, format="json")  # a fresh VERIFY code
+    anon = APIClient()
+    res = anon.post("/api/auth/password/reset/confirm/", {"email": EMAIL, "code": last_code(), "new_password": NEW_PASSWORD}, format="json")
+    assert res.status_code == 400 and res.json()["code"] == "otp_invalid"
 
 
 @pytest.mark.django_db
@@ -124,54 +156,83 @@ def test_change_password_keeps_this_device_signed_in():
     assert APIClient().post("/api/auth/login/", {"username": "asha", "password": PASSWORD}, format="json").status_code == 400
 
 
-def link_phone(client):
-    client.post("/api/auth/phone/request/", {"phone": PHONE}, format="json")
-    client.post("/api/auth/phone/verify/", {"phone": PHONE, "code": last_code()}, format="json")
-    phone_utils.OUTBOX.clear()
-
-
 @pytest.mark.django_db
-def test_password_reset_by_sms_code():
+def test_password_reset_by_email_code():
     client, body = register()
-    link_phone(client)
+    verify_email(client)
     anon = APIClient()
-    assert anon.post("/api/auth/password/reset/request/", {"phone": PHONE}, format="json").status_code == 200
-    assert "reset code" in phone_utils.OUTBOX[-1][1]
-    res = anon.post(
-        "/api/auth/password/reset/confirm/", {"phone": PHONE, "code": last_code(), "new_password": NEW_PASSWORD}, format="json"
-    )
+    assert anon.post("/api/auth/password/reset/request/", {"email": EMAIL}, format="json").status_code == 200
+    assert "reset your password" in django_mail.outbox[-1].body
+    res = anon.post("/api/auth/password/reset/confirm/", {"email": EMAIL, "code": last_code(), "new_password": NEW_PASSWORD}, format="json")
     assert res.status_code == 204, res.content
     assert not Token.objects.filter(key=body["token"]).exists()  # every device signed out
     assert anon.post("/api/auth/login/", {"username": "asha", "password": NEW_PASSWORD}, format="json").status_code == 200
 
 
 @pytest.mark.django_db
-def test_password_reset_for_unknown_number_sends_nothing_and_reveals_nothing():
-    anon = APIClient()
-    res = anon.post("/api/auth/password/reset/request/", {"phone": PHONE}, format="json")
-    assert res.status_code == 200 and res.json()["sent_to"].endswith("3210")
-    assert phone_utils.OUTBOX == []
-    # Even a guessed code cannot create or change anything.
-    from accounts.models import OTPChallenge
+def test_password_reset_needs_a_verified_email():
+    register()  # email never verified
+    django_mail.outbox.clear()
+    res = APIClient().post("/api/auth/password/reset/request/", {"email": EMAIL}, format="json")
+    assert res.status_code == 200 and django_mail.outbox == []  # same reply, nothing sent
 
-    code = "123456"
-    OTPChallenge.objects.update(code_hash=phone_utils.hash_code(E164, code))
-    res = anon.post(
-        "/api/auth/password/reset/confirm/", {"phone": PHONE, "code": code, "new_password": NEW_PASSWORD}, format="json"
-    )
+
+@pytest.mark.django_db
+def test_password_reset_for_unknown_email_sends_nothing_and_reveals_nothing():
+    anon = APIClient()
+    res = anon.post("/api/auth/password/reset/request/", {"email": "ghost@example.com"}, format="json")
+    assert res.status_code == 200 and res.json()["sent_to"].endswith("@example.com")
+    assert django_mail.outbox == []
+    # Even a guessed code cannot create or change anything.
+    target = mail_utils.key(mail_utils.RESET, "ghost@example.com")
+    OTPChallenge.objects.create(target=target, code_hash=mail_utils.hash_code(target, "123456"), expires_at=mail_utils.expiry())
+    res = anon.post("/api/auth/password/reset/confirm/", {"email": "ghost@example.com", "code": "123456", "new_password": NEW_PASSWORD}, format="json")
     assert res.status_code == 400 and res.json()["code"] == "otp_invalid"
 
 
 @pytest.mark.django_db
 def test_password_reset_rejects_wrong_code_and_weak_password():
     client, _ = register()
-    link_phone(client)
+    verify_email(client)
     anon = APIClient()
-    anon.post("/api/auth/password/reset/request/", {"phone": PHONE}, format="json")
-    bad = anon.post("/api/auth/password/reset/confirm/", {"phone": PHONE, "code": "000000", "new_password": NEW_PASSWORD}, format="json")
+    anon.post("/api/auth/password/reset/request/", {"email": EMAIL}, format="json")
+    bad = anon.post("/api/auth/password/reset/confirm/", {"email": EMAIL, "code": "000000", "new_password": NEW_PASSWORD}, format="json")
     assert bad.status_code == 400 and bad.json()["code"] == "otp_invalid"
-    weak = anon.post("/api/auth/password/reset/confirm/", {"phone": PHONE, "code": last_code(), "new_password": "123"}, format="json")
+    weak = anon.post("/api/auth/password/reset/confirm/", {"email": EMAIL, "code": last_code(), "new_password": "123"}, format="json")
     assert weak.status_code == 400 and "new_password" in weak.json()
     # A weak password must not burn the code: the right code with a good password still works.
-    ok = anon.post("/api/auth/password/reset/confirm/", {"phone": PHONE, "code": last_code(), "new_password": NEW_PASSWORD}, format="json")
+    ok = anon.post("/api/auth/password/reset/confirm/", {"email": EMAIL, "code": last_code(), "new_password": NEW_PASSWORD}, format="json")
     assert ok.status_code == 204
+
+
+@pytest.mark.django_db
+def test_server_without_mail_says_so_instead_of_pretending(settings):
+    settings.EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    settings.EMAIL_HOST = ""
+    res = APIClient().post("/api/auth/password/reset/request/", {"email": EMAIL}, format="json")
+    assert res.status_code == 503 and res.json()["code"] == "email_not_configured"
+
+
+@pytest.mark.django_db
+def test_resend_cooldown_and_hourly_limit(settings):
+    settings.OTP_RESEND_SECONDS = 60
+    client, _ = register()  # register already sent one code
+    res = client.post("/api/auth/email/request/", {}, format="json")
+    assert res.status_code == 429 and res.json()["code"] == "otp_wait"
+    settings.OTP_RESEND_SECONDS = 0
+    settings.OTP_MAX_PER_EMAIL_PER_HOUR = 1
+    res = client.post("/api/auth/email/request/", {}, format="json")
+    assert res.status_code == 429 and res.json()["code"] == "otp_limit"
+
+
+@pytest.mark.django_db
+def test_smtp_failure_returns_502_without_leaking(settings, monkeypatch):
+    client, _ = register()
+    from accounts import views
+
+    def boom(*a, **k):
+        raise OSError("smtp down")
+
+    monkeypatch.setattr(views.mail, "send_code", boom)
+    res = client.post("/api/auth/email/request/", {}, format="json")
+    assert res.status_code == 502 and res.json()["code"] == "email_failed"

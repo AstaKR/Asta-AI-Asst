@@ -596,14 +596,14 @@ def test_recall_with_gemini(settings):
     from meetings import recall
 
     settings.SUMMARY_PROVIDER = "gemini"
-    settings.SUMMARY_MODEL = "gemini-2.5-flash"
+    settings.SUMMARY_MODEL = "gemini-3.5-flash-lite"
     meeting = make_transcribed_meeting(client_for("anand"))
     captured: dict = {}
     http = _gemini_http({"answer": "Ravi sends it.", "sources": [{"meeting": 1, "segment": 0}]}, captured)
     result = recall.ask(meeting.owner, "Who sends the report?", http=http)
     assert result["answer"] == "Ravi sends it." and result["sources"][0]["segment"] == 0
     assert result["input_tokens"] == 7 and result["output_tokens"] == 5  # thinking tokens count as output
-    assert "gemini-2.5-flash:generateContent" in captured["url"]
+    assert "gemini-3.5-flash-lite:generateContent" in captured["url"]
     assert captured["body"]["generationConfig"]["response_json_schema"]["required"] == ["answer", "sources"]
     assert "[M1#0]" in captured["body"]["contents"][0]["parts"][0]["text"]
 
@@ -615,7 +615,7 @@ def test_gemini_summary_provider_returns_validated_notes(settings):
     from meetings.summary.gemini_provider import GeminiSummaryProvider
 
     settings.SUMMARY_PROVIDER = "gemini"
-    settings.SUMMARY_MODEL = "gemini-2.5-flash"
+    settings.SUMMARY_MODEL = "gemini-3.5-flash-lite"
     notes = {"summary": "Agreed the plan.", "key_points": [], "decisions": [{"text": "Ship Friday", "segments": [0]}], "action_items": [], "open_questions": []}
     captured: dict = {}
     provider = GeminiSummaryProvider(client=_gemini_http(notes, captured))

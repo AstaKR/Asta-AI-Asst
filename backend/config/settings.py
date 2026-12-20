@@ -152,7 +152,13 @@ if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
 
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# Rate limits and login lockouts live in the cache. LocMem is per process, so with several gunicorn workers each
+# one counts separately: set REDIS_URL in production to share the counters.
+_redis_url = env("REDIS_URL", "")
+if _redis_url:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": _redis_url}}
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 REST_FRAMEWORK = {
     # Session cookies for the web app; "Authorization: Token <key>" for the mobile app.
@@ -225,15 +231,28 @@ PER_CALL_LIMITS = {
     "translate_chars": env_int("PER_CALL_TRANSLATE_CHARS_LIMIT", 12000),
 }
 
-# ---------- Mobile-number login (OTP) ----------
-# console = print codes to the server log (DEBUG only); memory = tests; a real DLT-registered SMS
-# provider must be configured before production use.
-SMS_BACKEND = env("SMS_BACKEND", "console" if DEBUG else "disabled")
+# Incoming-call push notifications through Expo's push service (phones must register a token).
+PUSH_ENABLED = env_bool("PUSH_ENABLED", True)
+
+# ---------- Email verification and password reset ----------
+# Codes are mailed through SMTP (any provider: Gmail/Workspace app password, Zoho, SES, Brevo...). In development
+# (DJANGO_DEBUG=true) with no EMAIL_HOST the codes are printed to the server log instead.
+EMAIL_HOST = env("EMAIL_HOST", "")
+EMAIL_PORT = env_int("EMAIL_PORT", 587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "Asta Talk <no-reply@localhost>")
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST or not DEBUG else "django.core.mail.backends.console.EmailBackend",
+)
 OTP_LENGTH = env_int("OTP_LENGTH", 6)
 OTP_TTL_SECONDS = env_int("OTP_TTL_SECONDS", 300)
 OTP_MAX_ATTEMPTS = env_int("OTP_MAX_ATTEMPTS", 5)
 OTP_RESEND_SECONDS = env_int("OTP_RESEND_SECONDS", 30)
-OTP_MAX_PER_PHONE_PER_HOUR = env_int("OTP_MAX_PER_PHONE_PER_HOUR", 5)
+OTP_MAX_PER_EMAIL_PER_HOUR = env_int("OTP_MAX_PER_EMAIL_PER_HOUR", 5)
 
 # Virtual number users forward their mobile calls to (empty until a telephony provider is set up).
 PHONE_FORWARDING_NUMBER = env("PHONE_FORWARDING_NUMBER", "")
@@ -269,7 +288,7 @@ MEETING_MAX_DURATION_SECONDS = env_int("MEETING_MAX_DURATION_SECONDS", 2 * 60 * 
 # Transcription engine: sarvam (cloud, paid per audio second)
 MEETING_STT_ENGINE = env("MEETING_STT_ENGINE", "gemini")  # meetings: gemini (speaker labels) or sarvam
 GEMINI_API_KEY = env("GEMINI_API_KEY", "").strip()
-MEETING_GEMINI_MODEL = env("MEETING_GEMINI_MODEL", "gemini-2.5-flash")
+MEETING_GEMINI_MODEL = env("MEETING_GEMINI_MODEL", "gemini-3.5-flash-lite")
 MEETING_STT_MODEL = env("MEETING_STT_MODEL", "saaras:v4")
 MEETING_STT_MODE = env("MEETING_STT_MODE", "codemix")  # codemix handles Tamil/Hindi mixed with English
 MEETING_TRANSLATE_MODEL = env("MEETING_TRANSLATE_MODEL", "mayura:v1")
@@ -301,7 +320,7 @@ COST_SARVAM_TRANSLATE_INR_PER_10K_CHARS = env_float("COST_SARVAM_TRANSLATE_INR_P
 COST_SARVAM_TTS_INR_PER_10K_CHARS = env_float("COST_SARVAM_TTS_INR_PER_10K_CHARS", 30.0)
 COST_CLAUDE_INPUT_USD_PER_MTOK = env_float("COST_CLAUDE_INPUT_USD_PER_MTOK", 4.0)  # Opus 5.5
 COST_CLAUDE_OUTPUT_USD_PER_MTOK = env_float("COST_CLAUDE_OUTPUT_USD_PER_MTOK", 20.0)
-COST_GEMINI_INPUT_USD_PER_MTOK = env_float("COST_GEMINI_INPUT_USD_PER_MTOK", 0.30)  # Gemini 2.5 Flash text input
+COST_GEMINI_INPUT_USD_PER_MTOK = env_float("COST_GEMINI_INPUT_USD_PER_MTOK", 0.30)  # Gemini 3.5 Flash-Lite, text/audio input (ai.google.dev pricing, Nov 2026)
 COST_GEMINI_OUTPUT_USD_PER_MTOK = env_float("COST_GEMINI_OUTPUT_USD_PER_MTOK", 2.50)  # includes thinking tokens
 COST_USD_TO_INR = env_float("COST_USD_TO_INR", 88.0)
 MEETING_AUTO_SUMMARY = env_bool("MEETING_AUTO_SUMMARY", False)

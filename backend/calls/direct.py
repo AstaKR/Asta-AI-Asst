@@ -20,6 +20,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from accounts import push
 from accounts.models import PhoneNumber, get_preference
 from accounts.validators import validate_language, validate_voice
 from billing import limits as plan_limits
@@ -39,7 +40,7 @@ class DirectError(Exception):
 
 
 def find_user(target: str):
-    """A username, or a mobile number verified for login (SMS) or assigned by an admin."""
+    """A username, or a mobile number an administrator assigned to an account."""
     target = (target or "").strip()
     if re.fullmatch(r"[+\d\s\-().]{8,20}", target):
         try:
@@ -119,6 +120,8 @@ def start(caller, *, target: str, spoken: str, listen: str, video: bool, voice: 
         call = DirectCall.objects.create(room=room, caller=caller, callee=callee)
         # Keep the caller's phonebook up to date: who they call most, and when they last did.
         Contact.objects.filter(owner=caller, user=callee).update(call_count=F("call_count") + 1, last_called_at=timezone.now())
+        caller_name = pref.display_name or caller.username
+        transaction.on_commit(lambda: push.send_push(callee, caller_name, "Incoming Asta Talk call", {"type": "incoming_call", "call_id": str(call.id)}))
         return call
 
 

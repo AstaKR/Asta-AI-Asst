@@ -81,7 +81,7 @@ def test_health_is_public():
 def test_register_login_me_flow():
     client = APIClient()
     res = client.post(
-        "/api/auth/register/", {"username": "executive1", "password": PASSWORD, "display_name": "Anand"}, format="json"
+        "/api/auth/register/", {"username": "executive1", "password": PASSWORD, "email": "anand@example.com", "display_name": "Anand"}, format="json"
     )
     assert res.status_code == 201, res.content
     assert res.json()["preferences"]["display_name"] == "Anand"
@@ -94,7 +94,7 @@ def test_register_login_me_flow():
 
 @pytest.mark.django_db
 def test_register_rejects_weak_password():
-    res = APIClient().post("/api/auth/register/", {"username": "weakling", "password": "12345678"}, format="json")
+    res = APIClient().post("/api/auth/register/", {"username": "weakling", "password": "12345678", "email": "w@example.com"}, format="json")
     assert res.status_code == 400
     assert "password" in res.json()
 

@@ -2,7 +2,7 @@ import hmac
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.db import transaction
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -14,14 +14,15 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
-from . import phone as phone_utils
+from . import mail
+from . import push
 from . import throttle as login_throttle
-from .models import OTPChallenge, PhoneNumber, get_preference
+from .models import OTPChallenge, PushDevice, VerifiedEmail, get_preference
 from .serializers import (
     ChangePasswordSerializer,
     LoginSerializer,
-    OTPRequestSerializer,
-    OTPVerifySerializer,
+    CodeSerializer,
+    EmailSerializer,
     PasswordResetSerializer,
     PreferenceSerializer,
     RegisterSerializer,
@@ -57,6 +58,7 @@ class RegisterView(APIView):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        _send_code(user.email, mail.VERIFY)  # best effort: the account works even if the mail cannot be sent
         login(request, user)
         return Response(_with_token(request, user, user_payload(user)), status=status.HTTP_201_CREATED)
 
@@ -96,176 +98,92 @@ class LogoutView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class OTPRequestView(APIView):
-    """Send a login code to an Indian mobile number."""
-
-    def check_phone(self, request, phone):
-        """Hook: return a Response to refuse sending a code to this number."""
-        return None
-
-    def deliver(self, phone, code):
-        phone_utils.send_sms(phone, f"{code} is your Asta Talk login code. It expires in {settings.OTP_TTL_SECONDS // 60} minutes.")
-
-    permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "otp"
-
-    def post(self, request):
-        data = OTPRequestSerializer(data=request.data)
-        data.is_valid(raise_exception=True)
-        try:
-            phone = phone_utils.normalize_phone(data.validated_data["phone"])
-        except phone_utils.InvalidPhone as exc:
-            return Response({"phone": [str(exc)]}, status=400)
-        refusal = self.check_phone(request, phone)
-        if refusal is not None:
-            return refusal
-        now = timezone.now()
-        recent = OTPChallenge.objects.filter(phone=phone, created_at__gte=now - timedelta(hours=1))
-        if recent.count() >= settings.OTP_MAX_PER_PHONE_PER_HOUR:
-            return Response({"detail": "Too many codes requested. Try again later.", "code": "otp_limit"}, status=429)
-        last = recent.first()
-        if last and (now - last.created_at).total_seconds() < settings.OTP_RESEND_SECONDS:
-            wait = settings.OTP_RESEND_SECONDS - int((now - last.created_at).total_seconds())
-            return Response({"detail": f"Please wait {wait} s before requesting another code.", "code": "otp_wait"}, status=429)
-        code = phone_utils.generate_code()
-        with transaction.atomic():
-            OTPChallenge.objects.filter(phone=phone, consumed=False).update(consumed=True)
-            OTPChallenge.objects.create(
-                phone=phone, code_hash=phone_utils.hash_code(phone, code), expires_at=phone_utils.otp_expiry()
-            )
-        self.deliver(phone, code)
-        return Response(
-            {"sent_to": phone_utils.mask_phone(phone), "expires_in": settings.OTP_TTL_SECONDS, "resend_in": settings.OTP_RESEND_SECONDS}
-        )
+def _send_code(email: str, purpose: str):
+    """Creates and mails a code. Returns an error Response, or None when it was sent."""
+    if not mail.email_configured():
+        return Response({"detail": "Email is not set up on this server yet. Ask an administrator.", "code": "email_not_configured"}, status=503)
+    target = mail.key(purpose, email)
+    now = timezone.now()
+    recent = OTPChallenge.objects.filter(target=target, created_at__gte=now - timedelta(hours=1))
+    if recent.count() >= settings.OTP_MAX_PER_EMAIL_PER_HOUR:
+        return Response({"detail": "Too many codes requested. Try again later.", "code": "otp_limit"}, status=429)
+    last = recent.first()
+    if last and (now - last.created_at).total_seconds() < settings.OTP_RESEND_SECONDS:
+        wait = settings.OTP_RESEND_SECONDS - int((now - last.created_at).total_seconds())
+        return Response({"detail": f"Please wait {wait} s before requesting another code.", "code": "otp_wait"}, status=429)
+    code = mail.generate_code()
+    with transaction.atomic():
+        OTPChallenge.objects.filter(target=target, consumed=False).update(consumed=True)
+        OTPChallenge.objects.create(target=target, code_hash=mail.hash_code(target, code), expires_at=mail.expiry())
+    try:
+        mail.send_code(email, code, purpose)
+    except Exception:  # SMTP down, wrong password...: log the error class only, never the address or code
+        mail.log.exception("Could not send a %s email", purpose)
+        return Response({"detail": "The email could not be sent. Try again in a moment.", "code": "email_failed"}, status=502)
+    return None
 
 
-class OTPVerifyView(APIView):
-    """Verify the code; creates the account on first login. Returns an API token for the mobile app."""
-
-    permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "auth"
-
-    def post(self, request):
-        data = OTPVerifySerializer(data=request.data)
-        data.is_valid(raise_exception=True)
-        try:
-            phone = phone_utils.normalize_phone(data.validated_data["phone"])
-        except phone_utils.InvalidPhone as exc:
-            return Response({"phone": [str(exc)]}, status=400)
-        invalid = Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
-        with transaction.atomic():
-            challenge = (
-                OTPChallenge.objects.select_for_update()
-                .filter(phone=phone, consumed=False, expires_at__gt=timezone.now())
-                .first()
-            )
-            if challenge is None:
-                return invalid
-            if challenge.attempts >= settings.OTP_MAX_ATTEMPTS:
-                challenge.consumed = True
-                challenge.save(update_fields=["consumed"])
-                return Response({"detail": "Too many wrong attempts. Request a new code.", "code": "otp_locked"}, status=400)
-            expected = phone_utils.hash_code(phone, data.validated_data["code"])
-            if not hmac.compare_digest(expected, challenge.code_hash):
-                challenge.attempts += 1
-                challenge.save(update_fields=["attempts"])
-                return invalid
-            challenge.consumed = True
-            challenge.save(update_fields=["consumed"])
-
-            record = PhoneNumber.objects.select_related("user").filter(number=phone).first()
-            is_new = record is None
-            if is_new:
-                User = get_user_model()
-                user = User.objects.create_user(username=f"m{phone.lstrip('+')}")
-                user.set_unusable_password()
-                user.save()
-                PhoneNumber.objects.create(user=user, number=phone, verified_at=timezone.now())
-                pref = get_preference(user)
-                pref.display_name = data.validated_data.get("display_name") or f"User {phone[-4:]}"
-                pref.save()
-            else:
-                user = record.user
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response({"token": token.key, "is_new": is_new, "user": user_payload(user)})
-
-
-class PhoneLinkRequestView(OTPRequestView):
-    """Signed-in user adds a mobile number: sends a code to it."""
-
-    permission_classes = [IsAuthenticated]
-
-    def check_phone(self, request, phone):
-        taken = PhoneNumber.objects.filter(number=phone).exclude(user=request.user).exists()
-        if taken:
-            return Response({"detail": "That number is already linked to another account.", "code": "phone_taken"}, status=409)
-        return None
-
-
-class PhoneLinkVerifyView(APIView):
-    """Verify the code and attach the number to the signed-in account (replaces any previous number)."""
-
-    permission_classes = [IsAuthenticated]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "auth"
-
-    def post(self, request):
-        data = OTPVerifySerializer(data=request.data)
-        data.is_valid(raise_exception=True)
-        try:
-            phone = phone_utils.normalize_phone(data.validated_data["phone"])
-        except phone_utils.InvalidPhone as exc:
-            return Response({"phone": [str(exc)]}, status=400)
-        with transaction.atomic():
-            challenge = (
-                OTPChallenge.objects.select_for_update()
-                .filter(phone=phone, consumed=False, expires_at__gt=timezone.now())
-                .first()
-            )
-            if challenge is None:
-                return Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
-            if challenge.attempts >= settings.OTP_MAX_ATTEMPTS:
-                challenge.consumed = True
-                challenge.save(update_fields=["consumed"])
-                return Response({"detail": "Too many wrong attempts. Request a new code.", "code": "otp_locked"}, status=400)
-            if not hmac.compare_digest(phone_utils.hash_code(phone, data.validated_data["code"]), challenge.code_hash):
-                challenge.attempts += 1
-                challenge.save(update_fields=["attempts"])
-                return Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
-            challenge.consumed = True
-            challenge.save(update_fields=["consumed"])
-            if PhoneNumber.objects.filter(number=phone).exclude(user=request.user).exists():
-                return Response({"detail": "That number is already linked to another account.", "code": "phone_taken"}, status=409)
-            PhoneNumber.objects.update_or_create(user=request.user, defaults={"number": phone, "verified_at": timezone.now()})
-        request.user.refresh_from_db()
-        return Response(user_payload(request.user))
-
-    def delete(self, request):
-        PhoneNumber.objects.filter(user=request.user).delete()
-        return Response(user_payload(request.user))
-
-
-def _consume_code(phone: str, code: str):
+def _consume_code(target: str, code: str):
     """Checks and burns a code. Returns an error Response, or None when the code was right.
     Call inside transaction.atomic() so the row lock holds."""
-    challenge = (
-        OTPChallenge.objects.select_for_update().filter(phone=phone, consumed=False, expires_at__gt=timezone.now()).first()
-    )
+    challenge = OTPChallenge.objects.select_for_update().filter(target=target, consumed=False, expires_at__gt=timezone.now()).first()
     if challenge is None:
         return Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
     if challenge.attempts >= settings.OTP_MAX_ATTEMPTS:
         challenge.consumed = True
         challenge.save(update_fields=["consumed"])
         return Response({"detail": "Too many wrong attempts. Request a new code.", "code": "otp_locked"}, status=400)
-    if not hmac.compare_digest(phone_utils.hash_code(phone, code), challenge.code_hash):
+    if not hmac.compare_digest(mail.hash_code(target, code), challenge.code_hash):
         challenge.attempts += 1
         challenge.save(update_fields=["attempts"])
         return Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
     challenge.consumed = True
     challenge.save(update_fields=["consumed"])
     return None
+
+
+def _sent(email: str) -> Response:
+    return Response({"sent_to": mail.mask_email(email), "expires_in": settings.OTP_TTL_SECONDS, "resend_in": settings.OTP_RESEND_SECONDS})
+
+
+class EmailVerifyRequestView(APIView):
+    """Signed-in user: mail a code to their email address. Sending `email` first saves a new address on the account."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp"
+
+    def post(self, request):
+        data = EmailSerializer(data={"email": request.data.get("email") or request.user.email})
+        data.is_valid(raise_exception=True)
+        email = data.validated_data["email"]
+        if VerifiedEmail.objects.filter(email=email).exclude(user=request.user).exists():
+            return Response({"detail": "That email is already used by another account.", "code": "email_taken"}, status=409)
+        if email != request.user.email.lower():
+            request.user.email = email
+            request.user.save(update_fields=["email"])
+            VerifiedEmail.objects.filter(user=request.user).delete()  # a changed address must be proven again
+        error = _send_code(email, mail.VERIFY)
+        return error or _sent(email)
+
+
+class EmailVerifyConfirmView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
+
+    def post(self, request):
+        data = CodeSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        email = request.user.email.lower()
+        if not email:
+            return Response({"detail": "Add an email address first.", "code": "no_email"}, status=400)
+        with transaction.atomic():
+            error = _consume_code(mail.key(mail.VERIFY, email), data.validated_data["code"])
+            if error is not None:
+                return error
+            if VerifiedEmail.objects.filter(email=email).exclude(user=request.user).exists():
+                return Response({"detail": "That email is already used by another account.", "code": "email_taken"}, status=409)
+            VerifiedEmail.objects.update_or_create(user=request.user, defaults={"email": email, "verified_at": timezone.now()})
+        return Response(user_payload(request.user))
 
 
 class ChangePasswordView(APIView):
@@ -290,15 +208,25 @@ class ChangePasswordView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class PasswordResetRequestView(OTPRequestView):
-    """Forgot password: sends a code to the verified number of an account.
-    The reply is identical whether or not the number belongs to an account."""
+class PasswordResetRequestView(APIView):
+    """Forgot password: mails a code to a VERIFIED email address.
+    The reply is identical whether or not the address belongs to an account."""
 
-    def deliver(self, phone, code):
-        if PhoneNumber.objects.filter(number=phone).exists():
-            phone_utils.send_sms(
-                phone, f"{code} is your Asta Talk password reset code. It expires in {settings.OTP_TTL_SECONDS // 60} minutes."
-            )
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp"
+
+    def post(self, request):
+        data = EmailSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        email = data.validated_data["email"]
+        if not mail.email_configured():
+            return _send_code(email, mail.RESET)  # tells the user this server cannot send mail
+        if VerifiedEmail.objects.filter(email=email).exists():
+            error = _send_code(email, mail.RESET)
+            if error is not None and error.data.get("code") in ("otp_limit", "otp_wait"):
+                return error
+        return _sent(email)
 
 
 class PasswordResetConfirmView(APIView):
@@ -309,21 +237,18 @@ class PasswordResetConfirmView(APIView):
     def post(self, request):
         data = PasswordResetSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        try:
-            phone = phone_utils.normalize_phone(data.validated_data["phone"])
-        except phone_utils.InvalidPhone as exc:
-            return Response({"phone": [str(exc)]}, status=400)
-        record = PhoneNumber.objects.select_related("user").filter(number=phone).first()
+        email = data.validated_data["email"]
+        record = VerifiedEmail.objects.select_related("user").filter(email=email).first()
         if record is not None:
             try:
                 check_new_password(data.validated_data["new_password"], record.user)
             except Exception as exc:
                 return Response({"new_password": exc.detail}, status=400)
         with transaction.atomic():
-            error = _consume_code(phone, data.validated_data["code"])
+            error = _consume_code(mail.key(mail.RESET, email), data.validated_data["code"])
             if error is not None:
                 return error
-            if record is None:  # a code can exist for a number with no account; never reveal that
+            if record is None:  # a code can exist for an address with no account; never reveal that
                 return Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
             user = record.user
             user.set_password(data.validated_data["new_password"])
@@ -361,3 +286,19 @@ class LanguagesView(APIView):
                 "phone_forwarding_number": settings.PHONE_FORWARDING_NUMBER or None,
             }
         )
+
+
+class PushRegisterView(APIView):
+    """The phone app registers (POST) or removes (DELETE) its push token after sign-in / sign-out."""
+
+    def post(self, request):
+        token = str(request.data.get("token", ""))
+        if not push.valid_token(token):
+            return Response({"detail": "Invalid push token."}, status=status.HTTP_400_BAD_REQUEST)
+        # A token belongs to one account: signing in as someone else on the same phone moves it.
+        PushDevice.objects.update_or_create(token=token, defaults={"user": request.user, "platform": "android"})
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def delete(self, request):
+        PushDevice.objects.filter(user=request.user, token=str(request.data.get("token", ""))).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
