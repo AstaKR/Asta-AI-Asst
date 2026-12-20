@@ -101,19 +101,19 @@ export const api = {
     ),
   me: () => request<User>("/auth/me/"),
   login: (username: string, password: string) => request<User>("/auth/login/", "POST", { username, password }),
-  register: (username: string, password: string, display_name: string) =>
-    request<User>("/auth/register/", "POST", { username, password, display_name }),
+  register: (username: string, password: string, email: string, display_name: string) =>
+    request<User>("/auth/register/", "POST", { username, password, email, display_name }),
   logout: () => request<void>("/auth/logout/", "POST"),
-  requestPhoneCode: (phone: string) =>
-    request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/phone/request/", "POST", { phone }),
-  verifyPhone: (phone: string, code: string) => request<User>("/auth/phone/verify/", "POST", { phone, code }),
-  removePhone: () => request<User>("/auth/phone/verify/", "DELETE"),
+  /** Mails a code to the account's email (or to `email`, which is saved on the account first). */
+  requestEmailCode: (email?: string) =>
+    request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/email/request/", "POST", email ? { email } : {}),
+  verifyEmail: (code: string) => request<User>("/auth/email/verify/", "POST", { code }),
   changePassword: (old_password: string, new_password: string) =>
     request<void>("/auth/password/change/", "POST", { old_password, new_password }),
-  requestPasswordReset: (phone: string) =>
-    request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/password/reset/request/", "POST", { phone }),
-  confirmPasswordReset: (phone: string, code: string, new_password: string) =>
-    request<void>("/auth/password/reset/confirm/", "POST", { phone, code, new_password }),
+  requestPasswordReset: (email: string) =>
+    request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/password/reset/request/", "POST", { email }),
+  confirmPasswordReset: (email: string, code: string, new_password: string) =>
+    request<void>("/auth/password/reset/confirm/", "POST", { email, code, new_password }),
   savePreferences: (prefs: Partial<Preferences>) => request<Preferences>("/preferences/", "PUT", prefs),
   rooms: () => request<Room[]>("/rooms/"),
   createRoom: (sel: LanguageSelection, video = false) => request<Room>("/rooms/", "POST", { ...sel, video }),

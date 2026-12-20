@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { AuthProvider, RequireAuth, useAuth } from "./auth";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./fonts";
 import "./index.css";
 
@@ -53,7 +54,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
+        <ErrorBoundary><Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/contacts" element={<Navigate to="/dial?tab=contacts" replace />} />
@@ -75,7 +76,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/admin/plans" element={admin(<AdminPlansPage />)} />
           <Route path="/admin/keys" element={admin(<AdminKeysPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </Routes></ErrorBoundary>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

@@ -21,10 +21,11 @@ export function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // New accounts go to Settings first so they can add a mobile number for calls.
+  // New accounts go to Settings first so they can confirm their email (needed to reset a forgotten password).
   if (user) return <Navigate to={justRegistered ? "/settings" : safeNext(params.get("next"))} replace />;
 
   async function submit(e: FormEvent) {
@@ -35,7 +36,7 @@ export function LoginPage() {
       if (mode === "login") {
         setUser(await api.login(username, password));
       } else {
-        const created = await api.register(username, password, displayName);
+        const created = await api.register(username, password, email, displayName);
         setJustRegistered(true);
         setUser(created);
       }
@@ -97,10 +98,16 @@ export function LoginPage() {
             <input className="wm-field" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
           </label>
           {mode === "register" && (
-            <label className="block">
-              <span className="wm-label">Name shown on calls</span>
-              <input className="wm-field" value={displayName} maxLength={60} onChange={(e) => setDisplayName(e.target.value)} />
-            </label>
+            <>
+              <label className="block">
+                <span className="wm-label">Email</span>
+                <input className="wm-field" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} required />
+              </label>
+              <label className="block">
+                <span className="wm-label">Name shown on calls</span>
+                <input className="wm-field" value={displayName} maxLength={60} onChange={(e) => setDisplayName(e.target.value)} />
+              </label>
+            </>
           )}
           <label className="block">
             <span className="wm-label">Password</span>
@@ -130,7 +137,7 @@ export function LoginPage() {
 }
 
 function ResetPasswordForm({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [sentTo, setSentTo] = useState("");
@@ -155,24 +162,24 @@ function ResetPasswordForm({ onBack, onDone }: { onBack: () => void; onDone: () 
       {!sentTo ? (
         <>
           <p className="text-sm text-muted">
-            Enter the mobile number saved in your account Settings. We send a code to it by SMS. If you never added a number, ask an administrator to
+            Enter the email address you confirmed in your account Settings. We email you a code. If you never confirmed an email, ask an administrator to
             reset your password.
           </p>
           <label className="block">
-            <span className="wm-label">Mobile number</span>
-            <input className="wm-field" type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" value={phone} maxLength={16} onChange={(e) => setPhone(e.target.value)} />
+            <span className="wm-label">Email</span>
+            <input className="wm-field" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
           </label>
           <button
             className="wm-btn w-full"
-            disabled={busy || phone.replace(/\D/g, "").length < 10}
-            onClick={() => void run(async () => setSentTo((await api.requestPasswordReset(phone)).sent_to), "Could not send the code")}
+            disabled={busy || !email.includes("@")}
+            onClick={() => void run(async () => setSentTo((await api.requestPasswordReset(email)).sent_to), "Could not send the code")}
           >
             Send code
           </button>
         </>
       ) : (
         <>
-          <p className="text-sm text-muted">If that number belongs to an account, a code was sent to {sentTo}.</p>
+          <p className="text-sm text-muted">If that email is confirmed on an account, a code was sent to {sentTo}.</p>
           <label className="block">
             <span className="wm-label">6-digit code</span>
             <input className="wm-field" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={(e) => setCode(e.target.value)} />
@@ -184,12 +191,12 @@ function ResetPasswordForm({ onBack, onDone }: { onBack: () => void; onDone: () 
           <button
             className="wm-btn w-full"
             disabled={busy || code.trim().length < 4 || password.length < 8}
-            onClick={() => void run(async () => { await api.confirmPasswordReset(phone, code.trim(), password); onDone(); }, "Could not reset the password")}
+            onClick={() => void run(async () => { await api.confirmPasswordReset(email, code.trim(), password); onDone(); }, "Could not reset the password")}
           >
             Set new password
           </button>
           <button className="min-h-11 w-full text-[0.95rem] font-semibold text-muted underline underline-offset-4 hover:text-chai" onClick={() => setSentTo("")}>
-            Use a different number
+            Use a different email
           </button>
         </>
       )}
