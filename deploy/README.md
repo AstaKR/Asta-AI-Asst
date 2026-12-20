@@ -41,7 +41,10 @@ LIVEKIT_API_KEY=<from LiveKit Cloud>
 LIVEKIT_API_SECRET=<from LiveKit Cloud>
 WORKER_SHARED_SECRET=<long random string>
 SARVAM_API_KEY=<your key>
-SMS_BACKEND=disabled            # until an SMS provider is integrated (phone login needs it)
+EMAIL_HOST=smtp.example.com    # any SMTP account: needed for email codes and password reset
+EMAIL_HOST_USER=<smtp user>
+EMAIL_HOST_PASSWORD=<smtp password>
+DEFAULT_FROM_EMAIL=Asta Talk <no-reply@yourdomain>
 ```
 
 Generate random strings with `openssl rand -base64 48`.

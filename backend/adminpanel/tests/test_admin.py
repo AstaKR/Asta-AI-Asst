@@ -39,7 +39,7 @@ def login(username, staff=False):
 
 @pytest.mark.django_db
 def test_default_plans_seeded():
-    assert list(Plan.objects.values_list("code", flat=True)) == ["free", "pro", "business"]
+    assert list(Plan.objects.filter(counter_monthly_minutes=0).values_list("code", flat=True)) == ["free", "pro", "business"]
     assert Plan.objects.get(is_default=True).code == "free"
 
 

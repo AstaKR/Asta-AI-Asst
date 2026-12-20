@@ -16,6 +16,8 @@ class QuickUsage(models.Model):
     stt_seconds = models.FloatField(default=0)
     translate_chars = models.PositiveIntegerField(default=0)
     tts_chars = models.PositiveIntegerField(default=0)
+    # Set when a business counter tablet made the request (numbers only, never text).
+    device = models.ForeignKey("business.CounterDevice", null=True, blank=True, on_delete=models.SET_NULL, related_name="usage")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

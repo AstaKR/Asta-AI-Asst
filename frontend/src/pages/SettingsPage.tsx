@@ -49,7 +49,7 @@ export function SettingsPage() {
     <Layout>
       <h1 className="page-title text-[clamp(2rem,4.5vw,2.8rem)]">Settings</h1>
       <PlanCard />
-      <PhoneCard />
+      <EmailCard />
       <PasswordCard />
       <div className="card mt-6 space-y-6 p-6">
         {error && <ErrorBanner message={error} />}
@@ -156,15 +156,14 @@ function PasswordCard() {
   );
 }
 
-function PhoneCard() {
+function EmailCard() {
   const { user, setUser } = useAuth();
-  const current = user?.phone_number ?? null;
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState(user?.email ?? "");
   const [code, setCode] = useState("");
   const [sentTo, setSentTo] = useState("");
-  const [editing, setEditing] = useState(!current);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const verified = !!user?.email_verified;
 
   async function run(fn: () => Promise<void>, fallback: string) {
     setBusy(true);
@@ -181,95 +180,62 @@ function PhoneCard() {
   return (
     <section className="card mt-6 space-y-4 p-6">
       <div>
-        <p className="eyebrow">Mobile number</p>
-        <p className="mt-1 text-sm text-muted">Add your number so people can call you by it. We verify it with an SMS code.</p>
+        <p className="eyebrow">Email</p>
+        <p className="mt-1 text-sm text-muted">Confirm your email so you can reset a forgotten password. We send a code to it.</p>
       </div>
       {error && <ErrorBanner message={error} />}
-      {current && !editing ? (
+      {verified && email === user?.email ? (
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-medium">{current}</span>
-          <span className="chip bg-brand-soft text-brand">Verified</span>
-          <button className="btn-secondary" onClick={() => setEditing(true)}>
-            Change
-          </button>
-          <button
-            className="btn-secondary"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                setUser(await api.removePhone());
-                setEditing(true);
-              }, "Could not remove the number")
-            }
-          >
-            Remove
-          </button>
+          <span className="font-medium">{user?.email}</span>
+          <span className="chip bg-brand-soft text-brand">Confirmed</span>
+        </div>
+      ) : null}
+      {!sentTo ? (
+        <div className="space-y-3">
+          <label className="block">
+            <span className="label">Email address</span>
+            <input className="field" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
+          </label>
+          {!(verified && email === user?.email) && (
+            <button
+              className="btn-primary"
+              disabled={busy || !email.includes("@")}
+              onClick={() =>
+                void run(async () => {
+                  const changed = email.trim().toLowerCase() !== (user?.email ?? "").toLowerCase();
+                  setSentTo((await api.requestEmailCode(changed ? email.trim() : undefined)).sent_to);
+                }, "Could not send the code")
+              }
+            >
+              {user?.email && email.trim().toLowerCase() === user.email.toLowerCase() ? "Email me a code" : "Save and email me a code"}
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
-          {!sentTo ? (
-            <>
-              <label className="block">
-                <span className="label">Mobile number (India, +91)</span>
-                <input
-                  className="field"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  placeholder="98765 43210"
-                  value={phone}
-                  maxLength={16}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </label>
-              <button
-                className="btn-primary"
-                disabled={busy || phone.replace(/\D/g, "").length < 10}
-                onClick={() => void run(async () => setSentTo((await api.requestPhoneCode(phone)).sent_to), "Could not send the code")}
-              >
-                Send code
-              </button>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-muted">Code sent to {sentTo}.</p>
-              <label className="block">
-                <span className="label">6-digit code</span>
-                <input className="field" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={(e) => setCode(e.target.value)} />
-              </label>
-              <div className="flex gap-3">
-                <button
-                  className="btn-primary"
-                  disabled={busy || code.trim().length < 4}
-                  onClick={() =>
-                    void run(async () => {
-                      setUser(await api.verifyPhone(phone, code.trim()));
-                      setSentTo("");
-                      setCode("");
-                      setPhone("");
-                      setEditing(false);
-                    }, "Could not verify the code")
-                  }
-                >
-                  Verify number
-                </button>
-                <button className="btn-secondary" disabled={busy} onClick={() => setSentTo("")}>
-                  Change number
-                </button>
-              </div>
-            </>
-          )}
-          {current && (
+          <p className="text-sm text-muted">Code sent to {sentTo}.</p>
+          <label className="block">
+            <span className="label">6-digit code</span>
+            <input className="field" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={(e) => setCode(e.target.value)} />
+          </label>
+          <div className="flex gap-3">
             <button
-              className="text-sm text-muted underline"
-              onClick={() => {
-                setEditing(false);
-                setSentTo("");
-              }}
+              className="btn-primary"
+              disabled={busy || code.trim().length < 4}
+              onClick={() =>
+                void run(async () => {
+                  setUser(await api.verifyEmail(code.trim()));
+                  setSentTo("");
+                  setCode("");
+                }, "Could not verify the code")
+              }
             >
-              Cancel
+              Confirm email
             </button>
-          )}
+            <button className="btn-secondary" disabled={busy} onClick={() => setSentTo("")}>
+              Change email
+            </button>
+          </div>
         </div>
       )}
     </section>

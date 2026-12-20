@@ -20,7 +20,7 @@ class LanguagePreference(models.Model):
 
 
 class PhoneNumber(models.Model):
-    """A verified mobile number (E.164) that identifies a user for mobile login and call routing."""
+    """A mobile number (E.164) that routes phone calls to a user. Set by an administrator (Django admin); users cannot self-verify numbers any more."""
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="phone")
     number = models.CharField(max_length=16, unique=True)
@@ -30,10 +30,21 @@ class PhoneNumber(models.Model):
         return self.number
 
 
-class OTPChallenge(models.Model):
-    """One login code sent by SMS. Only an HMAC of the code is stored."""
+class VerifiedEmail(models.Model):
+    """An email address the user has proven they own by entering the code we mailed. Used for password reset."""
 
-    phone = models.CharField(max_length=16, db_index=True)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="verified_email")
+    email = models.EmailField(unique=True)  # always stored lowercase
+    verified_at = models.DateTimeField()
+
+    def __str__(self) -> str:
+        return self.email
+
+
+class OTPChallenge(models.Model):
+    """One emailed code ("verify:<email>" or "reset:<email>"). Only an HMAC of the code is stored."""
+
+    target = models.CharField(max_length=300, db_index=True)
     code_hash = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
@@ -62,3 +73,15 @@ class LoginAttempt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.key}: {self.failures}"
+
+
+class PushDevice(models.Model):
+    """A phone that may be woken for incoming calls (an Expo push token)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="push_devices")
+    token = models.CharField(max_length=200, unique=True)
+    platform = models.CharField(max_length=10, default="android")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.user_id}:{self.platform}"

@@ -36,8 +36,8 @@ Legend: [x] done & verified · [~] implemented, verification pending (needs cred
 - [x] README (Windows first), API, architecture, provider evaluation, limitations/privacy/costs/production checklist, test report
 
 ## Mobile & phone calls — step 1 (no accounts needed)
-- [x] Mobile-number sign-in (OTP; still available, but the apps now use username/password): OTP request/verify, hashed single-use codes, expiry, lockout, resend cooldown, hourly cap, token auth (11 tests)
-- [~] Real SMS delivery — needs a DLT-registered SMS provider (dev: codes printed to backend log)
+- [x] Email codes (confirm an address, reset a password): hashed single-use codes, expiry, lockout, resend cooldown, hourly cap. SMS sign-in was removed.
+- [~] Email delivery needs SMTP settings on the server (EMAIL_HOST etc.); in development codes are printed to the log
 - [x] Worker: phone-line (SIP) callers translated; auto language detection; same-language skip; consent announcement (cached) (7 new tests)
 - [x] Web + app: phone callers receive only the translation (mic restricted to the translator while translation works)
 - [x] Android app (Expo SDK 58): username/password login, home, call screen (subtitles, mute, speaker/earpiece, ducking), summary, settings, call-forwarding guide
@@ -89,7 +89,7 @@ Legend: [x] done & verified · [~] implemented, verification pending (needs cred
 - [x] Abandoned rooms count at most their max length in usage
 - [x] Web redesign: token-based light/dark theme (follows OS + toggle), sidebar app shell with mobile drawer, admin section, plan card in Settings
 - [x] Meeting-notes Claude tokens are metered per meeting and included in the admin cost estimate (only Claude notes are priced)
-- [x] Username/password on web and app; mobile number added and verified in Settings (needed for calls by number); change password; forgot password by SMS code to the verified number — 11 tests
+- [x] Username/password plus email on web and app; email confirmed in Settings; change password; forgot password by emailed code to the confirmed address
 - [ ] Email verification and account lockout; users with no verified number must ask an administrator to reset a forgotten password
 - [ ] Payments (Razorpay) — not connected; plan changes are manual
 - [x] Mobile redesign: bottom tabs (Calls, Translate, Assistant, Meetings, Settings), Translate tools hub, vector icons instead of emoji, refreshed UI kit (list rows, tiles, icon badges, card shadows, colours matching web), plan card in Settings — typecheck, expo-doctor 20/20, bundle (icons are JS + font: no new native build needed)
@@ -104,3 +104,16 @@ Legend: [x] done & verified · [~] implemented, verification pending (needs cred
 - [x] Web Translate page: language selectors, swap, copy, clear, mic, play/pause/resume/stop, char count, states
 - [x] `GET /api/ai/capabilities/`
 - [ ] Native Tamil/Hindi listeners check the Sarvam voices
+
+## Counter mode (business tablets)
+
+Built and tested in code (backend 280+ tests, web vitest, build). Not yet tried on real devices:
+
+- [x] Business, pairing, device tokens, limits, usage report, CSV, Razorpay webhook (backend tests)
+- [x] Counter kiosk page `/counter`, owner page `/business` (type-check, unit tests, build)
+- [ ] Pair a real Android tablet in Chrome kiosk mode (screen pinning) and talk Tamil ↔ English and Tamil ↔ Hindi at a real counter
+- [ ] Hands-free mode in a noisy room; hold-to-talk with wet or gloved fingers
+- [ ] Razorpay **test mode** end to end: create the plan, set `razorpay_plan_id` on the plan in admin, subscribe, receive a real webhook
+- [ ] Idle reset (90 s + 10 s countdown) and "hide page clears text" on the tablet
+- [ ] Pilot: one business, 30 days, then set the real prices
+

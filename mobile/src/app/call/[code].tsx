@@ -427,7 +427,7 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
           {/* Latest translated line over the video, like captions. */}
           {state.lines.length > 0 && state.lines[state.lines.length - 1].speaker !== myIdentity ? (
             <View style={{ position: "absolute", left: 10, right: localCam ? 116 : 10, bottom: 10, backgroundColor: "rgba(15,23,42,0.75)", borderRadius: 10, padding: 8 }}>
-              <Text style={{ color: "#fff", fontSize: 16 }} numberOfLines={3}>
+              <Text accessibilityLiveRegion="polite" style={{ color: "#fff", fontSize: 16 }} numberOfLines={3}>
                 {state.lines[state.lines.length - 1].translation ?? state.lines[state.lines.length - 1].original}
               </Text>
             </View>

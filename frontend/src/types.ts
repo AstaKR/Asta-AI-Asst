@@ -11,6 +11,8 @@ export interface User {
   id: number;
   username: string;
   phone_number?: string | null;
+  email?: string | null;
+  email_verified?: boolean;
   is_staff?: boolean;
   preferences: Preferences;
 }

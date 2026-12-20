@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { AuthProvider, RequireAuth, useAuth } from "./auth";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./fonts";
 import "./index.css";
 
@@ -29,6 +30,8 @@ import { SummaryPage } from "./pages/SummaryPage";
 import { TranslatePage } from "./pages/TranslatePage";
 
 // The call screen pulls in the LiveKit SDK; load it only when a call starts.
+const BusinessPage = lazy(() => import("./pages/BusinessPage").then((m) => ({ default: m.BusinessPage })));
+const CounterPage = lazy(() => import("./pages/CounterPage").then((m) => ({ default: m.CounterPage })));
 const CallPage = lazy(() => import("./pages/CallPage").then((m) => ({ default: m.CallPage })));
 const NewMeetingPage = lazy(() => import("./pages/NewMeetingPage").then((m) => ({ default: m.NewMeetingPage })));
 const AdminDashboardPage = lazy(() => import("./pages/admin/AdminDashboardPage").then((m) => ({ default: m.AdminDashboardPage })));
@@ -53,7 +56,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
+        <ErrorBoundary><Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/contacts" element={<Navigate to="/dial?tab=contacts" replace />} />
@@ -65,6 +68,8 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/settings" element={guard(<SettingsPage />)} />
           <Route path="/translate" element={guard(<TranslatePage />)} />
           <Route path="/dial" element={guard(<DialPage />)} />
+          <Route path="/business" element={guard(<BusinessPage />)} />
+          <Route path="/counter" element={<CounterPage />} />
           <Route path="/face" element={guard(<FaceToFacePage />)} />
           <Route path="/meetings" element={guard(<MeetingsPage />)} />
           <Route path="/meetings/new" element={guard(<NewMeetingPage />)} />
@@ -75,7 +80,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/admin/plans" element={admin(<AdminPlansPage />)} />
           <Route path="/admin/keys" element={admin(<AdminKeysPage />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </Routes></ErrorBoundary>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

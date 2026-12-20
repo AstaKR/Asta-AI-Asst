@@ -89,6 +89,10 @@ class _QuickView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "quick"
 
+    def usage_extra(self, request) -> dict:
+        """Extra QuickUsage columns for this caller (counter tablets add their device)."""
+        return {}
+
     def _voice(self, request, data) -> str:
         return data.get("voice") or get_preference(request.user).voice or settings.DEFAULT_VOICE
 
@@ -122,6 +126,7 @@ class _QuickView(APIView):
             stt_seconds=stt_seconds,
             translate_chars=translate_chars,
             tts_chars=tts_chars,
+            **self.usage_extra(request),
         )
         return Response(
             {
@@ -207,7 +212,8 @@ class QuickSpeechView(_QuickView):
             stt_time = round(time.perf_counter() - t0, 3)
             if not text:
                 QuickUsage.objects.create(
-                    user=request.user, kind=QuickUsage.Kind.SPEECH, source_language="", target_language=data["target_language"], stt_seconds=stt_seconds
+                    user=request.user, kind=QuickUsage.Kind.SPEECH, source_language="", target_language=data["target_language"], stt_seconds=stt_seconds,
+                    **self.usage_extra(request),
                 )
                 return Response({"detail": "No speech was recognised. Hold the button and speak clearly.", "code": "no_speech"}, status=422)
             source = given if given != AUTO else (from_bcp47(detected) or data["target_language"])
@@ -252,7 +258,8 @@ class QuickSpeakView(_QuickView):
             seconds = round(time.perf_counter() - started, 3)
             log.info("quick speak %.3fs", seconds)
             QuickUsage.objects.create(
-                user=request.user, kind=QuickUsage.Kind.TEXT, source_language=data["language"], target_language=data["language"], tts_chars=tts_chars
+                user=request.user, kind=QuickUsage.Kind.TEXT, source_language=data["language"], target_language=data["language"], tts_chars=tts_chars,
+                **self.usage_extra(request),
             )
             return Response(
                 {

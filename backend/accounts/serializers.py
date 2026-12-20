@@ -3,6 +3,7 @@ import re
 from django.contrib.auth import get_user_model, password_validation
 from rest_framework import serializers
 
+from . import mail
 from .models import LanguagePreference, get_preference
 from .validators import validate_language, validate_voice
 
@@ -13,7 +14,11 @@ USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,30}$")
 class RegisterSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=30)
     password = serializers.CharField(write_only=True, max_length=128)
+    email = serializers.EmailField(max_length=254)
     display_name = serializers.CharField(max_length=60, required=False, allow_blank=True)
+
+    def validate_email(self, value):
+        return mail.normalize_email(value)
 
     def validate_username(self, value):
         if not USERNAME_RE.match(value):
@@ -30,7 +35,7 @@ class RegisterSerializer(serializers.Serializer):
         return attrs
 
     def create(self, validated):
-        user = User.objects.create_user(username=validated["username"], password=validated["password"])
+        user = User.objects.create_user(username=validated["username"], password=validated["password"], email=validated["email"])
         pref = get_preference(user)
         pref.display_name = validated.get("display_name") or user.username
         pref.save()
@@ -50,9 +55,26 @@ class ChangePasswordSerializer(serializers.Serializer):
     new_password = serializers.CharField(write_only=True, max_length=128)
 
 
+class NormalizedEmailField(serializers.EmailField):
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        try:
+            return mail.normalize_email(value)
+        except mail.InvalidEmail as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+
+class EmailSerializer(serializers.Serializer):
+    email = NormalizedEmailField(max_length=254)
+
+
+class CodeSerializer(serializers.Serializer):
+    code = serializers.RegexField(r"^\d{4,8}$", error_messages={"invalid": "Enter the code from the email."})
+
+
 class PasswordResetSerializer(serializers.Serializer):
-    phone = serializers.CharField(max_length=20)
-    code = serializers.RegexField(r"^\d{4,8}$", error_messages={"invalid": "Enter the code from the SMS."})
+    email = NormalizedEmailField(max_length=254)
+    code = serializers.RegexField(r"^\d{4,8}$", error_messages={"invalid": "Enter the code from the email."})
     new_password = serializers.CharField(write_only=True, max_length=128)
 
 
@@ -80,16 +102,6 @@ class PreferenceSerializer(serializers.ModelSerializer):
         ]
 
 
-class OTPRequestSerializer(serializers.Serializer):
-    phone = serializers.CharField(max_length=20)
-
-
-class OTPVerifySerializer(serializers.Serializer):
-    phone = serializers.CharField(max_length=20)
-    code = serializers.RegexField(r"^\d{4,8}$", error_messages={"invalid": "Enter the code from the SMS."})
-    display_name = serializers.CharField(max_length=60, required=False, allow_blank=True)
-
-
 def user_payload(user) -> dict:
     pref = get_preference(user)
     phone = getattr(user, "phone", None)
@@ -97,6 +109,8 @@ def user_payload(user) -> dict:
         "id": user.id,
         "username": user.username,
         "phone_number": phone.number if phone else None,
+        "email": user.email or None,
+        "email_verified": hasattr(user, "verified_email"),
         "is_staff": user.is_staff,
         "preferences": PreferenceSerializer(pref).data,
     }

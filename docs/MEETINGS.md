@@ -68,7 +68,7 @@ validated with Pydantic before saving.
 | Speed | Paced at ~1 request/s (60/min plan limit): ~1 min of processing per ~1 min of speech |
 | Cost | ₹30 per hour of audio (silence is not billed) + ₹20 per 10K translated chars |
 
-Notes default to Gemini (`SUMMARY_PROVIDER=gemini`, `gemini-2.5-flash`, $0.30 / $2.50 per million input/output
+Notes default to Gemini (`SUMMARY_PROVIDER=gemini`, `gemini-3.5-flash-lite`, $0.30 / $2.50 per million input/output
 tokens, thinking billed as output). With live notes refreshed every ~90 s (about 40 calls an hour) an hour-long
 meeting costs roughly **₹30** for notes. `SUMMARY_PROVIDER=anthropic` uses Claude (`claude-opus-5-5`, $4 / $20),
 roughly ₹220 for the same hour. Disabled when the chosen provider's key is empty.
@@ -126,5 +126,4 @@ LiveKit is used for calls only. A **Live meeting** is one phone or laptop record
 - Gemini's speaker labels are best-effort (Google marks 3+ speakers as experimental). Test with a real Tamil/Hindi
   recording before relying on it. Set `MEETING_STT_ENGINE=sarvam` to go back to Sarvam (no speaker labels).
 - Gemini speech-to-text is not counted against the Sarvam daily budget; Gemini and Claude usage is billed by those providers.
-- Google's pricing page says `gemini-2.5-flash` requests are routed to Gemini 3.5 Flash-Lite from 1 Dec 2026. To
-  choose the model yourself, set `MEETING_GEMINI_MODEL` and `SUMMARY_MODEL`, then re-test transcripts and notes.
+- Google routes `gemini-2.5-flash` requests to `gemini-3.5-flash-lite` from 1 Dec 2026. Flash-Lite accepts audio input and costs the same ($0.30 / $2.50 per million tokens, audio at the input rate), so it is now the default (`MEETING_GEMINI_MODEL`, `SUMMARY_MODEL`). Re-test a real Tamil/Hindi recording once.

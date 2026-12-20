@@ -114,7 +114,7 @@ export function Button(props: { label: string; onPress: () => void; variant?: Va
   const bg = { primary: colors.saffron, secondary: colors.surface, danger: colors.chilliText }[variant];
   const fg = variant === "danger" ? "#fff" : colors.ink;
   return (
-    <Pressable accessibilityRole="button" onPress={props.onPress} disabled={props.disabled || props.busy} style={[{ opacity: props.disabled ? 0.5 : 1 }, props.style]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={props.label} accessibilityState={{ disabled: !!(props.disabled || props.busy), busy: !!props.busy }} onPress={props.onPress} disabled={props.disabled || props.busy} style={[{ opacity: props.disabled ? 0.5 : 1 }, props.style]}>
       {({ pressed }) => (
         <Sticker bg={bg} radius={999} offset={3} pressed={pressed} style={{ minHeight: 50, alignItems: "center", justifyContent: "center", paddingHorizontal: 18 }}>
           {props.busy ? (

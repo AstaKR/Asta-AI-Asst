@@ -8,7 +8,7 @@ Android first; the code also targets iPhone (needs an Apple developer account an
 |---|---|
 | TypeScript typecheck, `expo-doctor` (20/20), Android JS bundle export | Passing |
 | Running on a real phone | **Not yet tested** — this PC has no Android SDK; build with EAS (below) |
-| Phone login by SMS | Works with `SMS_BACKEND=console` in development (the code appears in the backend log). Real SMS needs a DLT-registered provider |
+| Email codes (confirm email, forgot password) | Works with the console backend in development (the code appears in the backend log). Real users need SMTP settings on the server |
 | Translating normal phone calls (call forwarding) | Screen and forwarding codes are ready; works once the telephony line is connected (`PHONE_FORWARDING_NUMBER`) |
 | Background calls / ringing incoming calls | Not yet (needs a foreground service + push notifications — later step) |
 

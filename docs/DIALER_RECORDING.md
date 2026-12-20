@@ -7,8 +7,8 @@ Their app rings (web: a box on every page with a short ring; mobile: a card on H
 vibration). When they answer they join the normal translated call room. No phone line and no extra cost:
 it uses the same LiveKit call as invite codes.
 
-* A mobile number finds a person only if it is on their account (signed in by SMS, or an admin added a
-  *Phone number* for them in Django admin).
+* A mobile number finds a person only if it is on their account (an admin adds a
+  *Phone number* for them in Django admin; users cannot verify numbers themselves).
 * Unanswered calls become *Missed* after `DIRECT_CALL_RING_SECONDS` (45). Limits: `DIRECT_CALL_DAILY_LIMIT_PER_USER`
   (50 per day) and `DIRECT_CALL_RATE` (30 per hour), plus the existing plan and daily call limits.
 * API: `POST /api/direct/calls/ {to, spoken_language, listen_language, video}`, `GET /api/direct/incoming/`,

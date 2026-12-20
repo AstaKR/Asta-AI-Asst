@@ -29,6 +29,7 @@ const MAIN_NAV: { to: string; label: string; icon: Icon }[] = [
   { to: "/translate", label: "Translate", icon: GlobeIcon },
   { to: "/face", label: "Face to face", icon: ConversationIcon },
   { to: "/meetings", label: "Meetings", icon: MeetingIcon },
+  { to: "/business", label: "Business", icon: UsersIcon },
   { to: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 // The four everyday places, in the phone's bottom bar. Everything else lives behind "More".

@@ -14,21 +14,20 @@ Unauthenticated requests get `403`. Throttled requests get `429`.
 | GET | `/health/` | `{"status":"ok","database":true,"livekit_configured":true,"translation_enabled":true}`; `503` if the DB is down |
 | GET | `/languages/` | Supported languages (`ta-IN`, `hi-IN`, `en-IN`), voices, `translation_enabled` |
 | GET | `/auth/csrf/` | Sets the `csrftoken` cookie |
-| POST | `/auth/register/` | `{username, password, display_name?, want_token?}` → user; logs in. Throttle: `auth` 20/hour. Django password validators apply. With `want_token: true` (mobile app) the reply also has `token`, used as `Authorization: Token <token>` |
+| POST | `/auth/register/` | `{username, password, email, display_name?, want_token?}` → user; logs in and mails a confirmation code to `email`. Throttle: `auth` 20/hour. Django password validators apply. With `want_token: true` (mobile app) the reply also has `token`, used as `Authorization: Token <token>` |
 | POST | `/auth/login/` | `{username, password, want_token?}` → user (plus `token` when asked). Throttle: `auth` |
-| POST | `/auth/password/reset/request/` | `{phone}` → `{sent_to, expires_in, resend_in}`. Sends an SMS code only if the number is linked to an account; the reply is the same either way. Throttle: `otp` |
-| POST | `/auth/password/reset/confirm/` | `{phone, code, new_password}` → `204`. Signs the user out of the mobile app; web sessions end because the password hash changes |
-| POST | `/auth/otp/request/`, `/auth/otp/verify/` | SMS-code sign-in (creates an account on first use, returns a token). Kept for later; the apps use username/password |
+| POST | `/auth/password/reset/request/` | `{email}` → `{sent_to, expires_in, resend_in}`. Mails a code only if the address is confirmed on an account; the reply is the same either way. `503 email_not_configured` when the server has no mail settings. Throttle: `otp` |
+| POST | `/auth/password/reset/confirm/` | `{email, code, new_password}` → `204`. Signs the user out of the mobile app; web sessions end because the password hash changes |
 
 ## Authenticated
 
 | Method | Path | Description |
 |---|---|---|
 | POST | `/auth/logout/` | `204` |
-| GET | `/auth/me/` | `{id, username, phone_number, is_staff, preferences}` |
+| GET | `/auth/me/` | `{id, username, email, email_verified, phone_number, is_staff, preferences}` (`phone_number` is set by an administrator) |
 | POST | `/auth/password/change/` | `{old_password, new_password}` → `204`; `400` for a wrong current password or a weak new one. This device stays signed in |
-| POST | `/auth/phone/request/` | `{phone}` → sends an SMS code to add that number. `409 phone_taken` if another account has it |
-| POST / DELETE | `/auth/phone/verify/` | POST `{phone, code}` → user with the verified `phone_number` (replaces any previous number); DELETE removes the number |
+| POST | `/auth/email/request/` | `{email?}` → `{sent_to, expires_in, resend_in}`. Mails a code to the account's email; a new `email` is saved on the account first (and must be confirmed again). `409 email_taken` if another account confirmed it |
+| POST | `/auth/email/verify/` | `{code}` → user with `email_verified: true` |
 | GET / PUT | `/preferences/` | `{display_name, spoken_language, listen_language, voice, show_subtitles, original_voice_volume (0-100)}`; PUT is partial; languages/voices validated |
 | GET | `/rooms/` | Your 20 most recent calls (member view) |
 | POST | `/rooms/` | `{spoken_language, listen_language, voice?}` → creates a call, you are host. `429 daily_call_limit` if today's call-time budget is used. `translation_enabled` is false if AI is disabled or today's AI budget is used. Throttle: `room_create` (default 10/hour) |
@@ -67,6 +66,38 @@ Short-lived JWT (`LIVEKIT_TOKEN_TTL_SECONDS`, default 600 s — only needs to be
 - attributes `{role, display_name, spoken_language, listen_language, voice}` — signed, used by the worker for routing
 - `roomConfig`: `max_participants = MAX_PARTICIPANTS + 1`, and (if translation is enabled) an explicit dispatch of
   agent `AGENT_NAME` with metadata `{room_code, max_duration_seconds, per_call_limits, started_at}`
+
+## Business counters
+
+A business pairs shared tablets that translate between staff and customers. Nothing said at the counter is stored: only usage numbers (minutes, characters) are kept.
+
+**Owner / staff (signed in, session cookie):**
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/business/` | `{name}` creates the business, a 14-day trial and the owner. 409 if you already have one |
+| GET | `/api/business/me/` | Business, role, plan, `status`, `minutes_used` / `minutes_cap` (calendar month), devices |
+| PUT | `/api/business/pin/` | Owner only. `{pin}` 4-6 digits; stored hashed; unlocks tablet settings |
+| POST | `/api/business/devices/pairing-code/` | Owner only. `{device_name, staff_language}` returns `{code, expires_at}`: 8 characters, single use, 10 minutes. 409 when the plan's tablet count is reached |
+| DELETE | `/api/business/devices/<id>/` | Owner only. Revokes the tablet's token at once |
+| GET | `/api/business/usage/?from=&to=` | Days, language pairs, busy hours, device online state (online = seen in the last 3 minutes) |
+| GET | `/api/business/usage.csv?from=&to=` | `date,minutes,conversations` |
+| GET | `/api/business/plans/` | Counter plans that can be bought |
+| POST | `/api/business/billing/subscribe/` | Owner only. `{plan_code}` returns `{short_url}` (Razorpay checkout) |
+
+**Tablet (header `Authorization: Device <token>`, no cookies):**
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/counter/pair/` | No auth. `{code}` returns `{token, device}` (shown once). 5 wrong codes per IP lock pairing for an hour |
+| GET | `/api/counter/config/` | Business name, staff language, `status`, `soft_cap_reached`. Answers even when locked |
+| POST | `/api/counter/heartbeat/` | Every 60 s; returns `{ok, status, soft_cap_reached}` |
+| POST | `/api/counter/verify-pin/` | `{pin}`; 5 wrong tries lock it for 10 minutes |
+| POST | `/api/counter/translate/`, `/speech/`, `/speak/` | Same bodies and replies as `/api/quick/text|speech|speak/` |
+
+Status: `trial` (14 days) → `active` (paid) → `grace` (5 days after a failed renewal) → `locked`. A locked business gets `402 {code: "business_locked"}`; at 150% of the plan's minutes `429 {code: "business_cap"}` (a warning shows at 100%). Counter errors are plain sentences with a `code`: `provider`, `unsupported_text`, `no_speech`, `unknown_language`.
+
+**Razorpay webhook:** `POST /api/billing/razorpay/webhook/` (no login). The `X-Razorpay-Signature` header must be the HMAC-SHA256 of the raw body with `RAZORPAY_WEBHOOK_SECRET`, otherwise 400. Events are applied once per `X-Razorpay-Event-Id`. `subscription.activated|charged` → active and sets the plan and period end; `halted|pending` → grace; `cancelled|completed` → access runs to the period end.
 
 ## Internal (worker → backend)
 
