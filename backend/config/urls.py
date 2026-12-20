@@ -11,5 +11,6 @@ urlpatterns = [
     path("api/", include("telephony.urls")),
     path("api/", include("integrations.urls")),
     path("api/", include("billing.urls")),
+    path("api/", include("business.urls")),
     path("api/", include("adminpanel.urls")),
 ]
