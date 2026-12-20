@@ -30,7 +30,7 @@ class MyPlanView(APIView):
                 "plan": plan_dict(plan) if plan else None,
                 "usage": usage_for(request.user),
                 "unlimited": request.user.is_staff,
-                "plans": [plan_dict(p) for p in Plan.objects.filter(active=True)],
+                "plans": [plan_dict(p) for p in Plan.objects.filter(active=True, counter_monthly_minutes=0)],
                 "payments": False,  # upgrades are done by an administrator for now
             }
         )
