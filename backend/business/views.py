@@ -1,7 +1,10 @@
-from datetime import timedelta
+import csv
+from collections import Counter
+from datetime import date, datetime, time, timedelta
 
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
@@ -10,6 +13,8 @@ from rest_framework.views import APIView
 from .access import get_membership
 from .auth import generate_code, hash_secret
 from .limits import minutes_this_month
+from quick.models import QuickUsage
+
 from .models import Business, CounterDevice, PairingCode
 from .serializers import BusinessCreateSerializer, PairingCodeSerializer, PinSerializer, business_dict
 
@@ -102,3 +107,84 @@ class DeviceRevokeView(APIView):
         device.revoked_at = timezone.now()
         device.save(update_fields=["revoked_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+ONLINE_WITHIN = timedelta(minutes=3)
+
+
+def _range(request) -> tuple[date, date] | None:
+    """?from=&to= as dates (default: the last 30 days); None when malformed."""
+    try:
+        end = date.fromisoformat(request.query_params["to"]) if "to" in request.query_params else timezone.localdate()
+        start = date.fromisoformat(request.query_params["from"]) if "from" in request.query_params else end - timedelta(days=29)
+    except ValueError:
+        return None
+    return (start, end) if start <= end else None
+
+
+def _usage_rows(membership, start: date, end: date):
+    tz = timezone.get_current_timezone()
+    lo = timezone.make_aware(datetime.combine(start, time.min), tz)
+    hi = timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min), tz)
+    return QuickUsage.objects.filter(user=membership.business.service_user, created_at__gte=lo, created_at__lt=hi).values_list(
+        "created_at", "kind", "source_language", "target_language", "stt_seconds"
+    )
+
+
+def _daily(membership, start: date, end: date) -> list[dict]:
+    minutes: Counter = Counter()
+    conversations: Counter = Counter()
+    for created, kind, _src, _tgt, seconds in _usage_rows(membership, start, end):
+        day = timezone.localtime(created).date().isoformat()
+        minutes[day] += seconds / 60
+        if kind == QuickUsage.Kind.SPEECH:
+            conversations[day] += 1
+    return [{"date": d, "minutes": round(minutes[d], 2), "conversations": conversations[d]} for d in sorted(set(minutes) | set(conversations)) if minutes[d] or conversations[d]]
+
+
+class UsageView(APIView):
+    def get(self, request):
+        membership = get_membership(request.user)
+        if not membership:
+            return Response({"detail": "You do not have a business yet."}, status=status.HTTP_404_NOT_FOUND)
+        window = _range(request)
+        if window is None:
+            return Response({"detail": "Use dates like 2026-12-31 and from before to."}, status=status.HTTP_400_BAD_REQUEST)
+        start, end = window
+        pairs: Counter = Counter()
+        hours: Counter = Counter()
+        for created, kind, src, tgt, _seconds in _usage_rows(membership, start, end):
+            if kind == QuickUsage.Kind.SPEECH:
+                hours[timezone.localtime(created).hour] += 1
+                if src:
+                    pairs[f"{src}\u2192{tgt}"] += 1
+        now = timezone.now()
+        devices = [
+            {"id": d.id, "name": d.name, "last_seen_at": d.last_seen_at, "online": bool(d.last_seen_at and now - d.last_seen_at <= ONLINE_WITHIN)}
+            for d in membership.business.devices.filter(revoked_at__isnull=True).order_by("id")
+        ]
+        return Response(
+            {
+                "days": _daily(membership, start, end),
+                "languages": [{"pair": p, "count": n} for p, n in pairs.most_common()],
+                "hours": [{"hour": h, "count": hours[h]} for h in sorted(hours)],
+                "devices": devices,
+            }
+        )
+
+
+class UsageCsvView(APIView):
+    def get(self, request):
+        membership = get_membership(request.user)
+        if not membership:
+            return Response({"detail": "You do not have a business yet."}, status=status.HTTP_404_NOT_FOUND)
+        window = _range(request)
+        if window is None:
+            return Response({"detail": "Use dates like 2026-12-31 and from before to."}, status=status.HTTP_400_BAD_REQUEST)
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="usage.csv"'
+        writer = csv.writer(response, lineterminator="\n")
+        writer.writerow(["date", "minutes", "conversations"])
+        for row in _daily(membership, *window):
+            writer.writerow([row["date"], row["minutes"], row["conversations"]])
+        return response
