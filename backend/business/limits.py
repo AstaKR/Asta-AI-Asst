@@ -55,6 +55,8 @@ def refresh_status(business: Business, now: datetime | None = None) -> str:
         if business.grace_until is None:
             business.grace_until = business.period_end + timedelta(days=GRACE_DAYS)
         business.status = Business.Status.LOCKED if now > business.grace_until else Business.Status.GRACE
+    if business.status == Business.Status.GRACE and business.grace_until and now > business.grace_until:
+        business.status = Business.Status.LOCKED
     if (business.status, business.grace_until) != before:
         business.save(update_fields=["status", "grace_until"])
     return business.status

@@ -1,5 +1,9 @@
 """API used by the counter tablet itself (device token, no personal login)."""
 
+import hashlib
+import json
+
+from django.conf import settings
 from django.contrib.auth.hashers import check_password
 from django.core.cache import cache
 from django.utils import timezone
@@ -12,6 +16,7 @@ from rest_framework.views import APIView
 from .auth import DeviceAuthentication, IsCounterDevice, generate_token, hash_secret
 from quick.views import QuickSpeakView, QuickSpeechView, QuickTextView
 
+from . import razorpay
 from .limits import check_business, refresh_status, minutes_this_month
 from .models import CounterDevice, PairingCode
 
@@ -131,3 +136,22 @@ class CounterSpeechView(_CounterMixin, QuickSpeechView):
 
 class CounterSpeakView(_CounterMixin, QuickSpeakView):
     pass
+
+
+class RazorpayWebhookView(APIView):
+    """Razorpay calls this. No login: the HMAC signature of the raw body is the authentication."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        raw = request.body
+        if not razorpay.verify_signature(raw, request.headers.get("X-Razorpay-Signature", ""), settings.RAZORPAY_WEBHOOK_SECRET):
+            return Response({"detail": "Bad signature."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            event = json.loads(raw)
+        except ValueError:
+            return Response({"detail": "Bad body."}, status=status.HTTP_400_BAD_REQUEST)
+        event_id = request.headers.get("X-Razorpay-Event-Id") or hashlib.sha256(raw).hexdigest()
+        razorpay.apply_event(event, event_id)
+        return Response({"ok": True})

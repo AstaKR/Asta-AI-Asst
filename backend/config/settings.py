@@ -320,6 +320,9 @@ PLANS_ENFORCED = env_bool("PLANS_ENFORCED", True)
 
 # ---------- Business counters ----------
 BUSINESS_TRIAL_DAYS = env_int("BUSINESS_TRIAL_DAYS", 14)
+RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = env("RAZORPAY_KEY_SECRET", "")
+RAZORPAY_WEBHOOK_SECRET = env("RAZORPAY_WEBHOOK_SECRET", "")
 # Cost estimates shown on the admin dashboard (INR). Check them against your provider invoices.
 COST_SARVAM_STT_INR_PER_HOUR = env_float("COST_SARVAM_STT_INR_PER_HOUR", 30.0)
 COST_SARVAM_TRANSLATE_INR_PER_10K_CHARS = env_float("COST_SARVAM_TRANSLATE_INR_PER_10K_CHARS", 20.0)

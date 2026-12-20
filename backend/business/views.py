@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timedelta
 
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError
+from django.conf import settings
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -13,8 +14,10 @@ from rest_framework.views import APIView
 from .access import get_membership
 from .auth import generate_code, hash_secret
 from .limits import minutes_this_month
+from billing.models import Plan
 from quick.models import QuickUsage
 
+from . import razorpay
 from .models import Business, CounterDevice, PairingCode
 from .serializers import BusinessCreateSerializer, PairingCodeSerializer, PinSerializer, business_dict
 
@@ -188,3 +191,23 @@ class UsageCsvView(APIView):
         for row in _daily(membership, *window):
             writer.writerow([row["date"], row["minutes"], row["conversations"]])
         return response
+
+
+class SubscribeView(APIView):
+    def post(self, request):
+        membership, error = _owner_membership(request)
+        if error:
+            return error
+        plan = Plan.objects.filter(code=str(request.data.get("plan_code", "")), active=True, counter_monthly_minutes__gt=0).exclude(razorpay_plan_id="").first()
+        if plan is None:
+            return Response({"detail": "That plan is not available."}, status=status.HTTP_400_BAD_REQUEST)
+        if not (settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET):
+            return Response({"detail": "Online payment is not set up yet."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        try:
+            sub = razorpay.create_subscription(plan, membership.business)
+        except razorpay.ProviderError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        biz = membership.business
+        biz.razorpay_subscription_id = sub["subscription_id"]
+        biz.save(update_fields=["razorpay_subscription_id"])
+        return Response({"short_url": sub["short_url"]})
