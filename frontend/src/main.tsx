@@ -30,6 +30,7 @@ import { SummaryPage } from "./pages/SummaryPage";
 import { TranslatePage } from "./pages/TranslatePage";
 
 // The call screen pulls in the LiveKit SDK; load it only when a call starts.
+const CounterPage = lazy(() => import("./pages/CounterPage").then((m) => ({ default: m.CounterPage })));
 const CallPage = lazy(() => import("./pages/CallPage").then((m) => ({ default: m.CallPage })));
 const NewMeetingPage = lazy(() => import("./pages/NewMeetingPage").then((m) => ({ default: m.NewMeetingPage })));
 const AdminDashboardPage = lazy(() => import("./pages/admin/AdminDashboardPage").then((m) => ({ default: m.AdminDashboardPage })));
@@ -66,6 +67,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/settings" element={guard(<SettingsPage />)} />
           <Route path="/translate" element={guard(<TranslatePage />)} />
           <Route path="/dial" element={guard(<DialPage />)} />
+          <Route path="/counter" element={<CounterPage />} />
           <Route path="/face" element={guard(<FaceToFacePage />)} />
           <Route path="/meetings" element={guard(<MeetingsPage />)} />
           <Route path="/meetings/new" element={guard(<NewMeetingPage />)} />

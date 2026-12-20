@@ -1,0 +1,469 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { ApiError } from "../api";
+import type { QuickResult } from "../api";
+import { counterApi, counterToken, type CounterConfig } from "../counterApi";
+import { createIdleTimer } from "../lib/counterIdle";
+import { counterReducer, type Line } from "../lib/counterState";
+import { pickRecorderFormat } from "../lib/meetings";
+import { openMic, recordClip, releaseMic, startTurnLoop } from "../lib/mic";
+
+/** The shared counter tablet: pair once, then staff and customers talk through it. Nothing said here is stored. */
+
+const TILES = [
+  { code: "ta", native: "தமிழ்", name: "Tamil" },
+  { code: "hi", native: "हिन्दी", name: "Hindi" },
+  { code: "en", native: "English", name: "English" },
+];
+const nameOf = (code: string) => TILES.find((t) => t.code === code)?.name ?? code;
+
+interface Settings {
+  staffLanguage: string;
+  voice: boolean;
+  textPx: number;
+  idleSec: number;
+}
+const SETTINGS_KEY = "asta.counter.settings";
+function loadSettings(): Partial<Settings> {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function CounterPage() {
+  const [state, dispatch] = useReducer(counterReducer, { phase: counterToken.get() ? "idle" : "unpaired" });
+  const [config, setConfig] = useState<CounterConfig | null>(null);
+  const [overrides, setOverrides] = useState<Partial<Settings>>(loadSettings);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [recording, setRecording] = useState<"staff" | "customer" | "auto" | null>(null);
+  const [handsFree, setHandsFree] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const nextId = useRef(1);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const idle = useRef<ReturnType<typeof createIdleTimer> | null>(null);
+
+  const settings: Settings = {
+    staffLanguage: overrides.staffLanguage ?? config?.staff_language ?? "en",
+    voice: overrides.voice ?? true,
+    textPx: overrides.textPx ?? 32,
+    idleSec: overrides.idleSec ?? 90,
+  };
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const language = state.phase === "conversation" ? state.language : "";
+  const languageRef = useRef(language);
+  languageRef.current = language;
+
+  const fail = useCallback((err: unknown) => {
+    if (err instanceof ApiError && err.status === 401) {
+      counterToken.clear();
+      dispatch({ type: "unpaired" });
+    } else if (err instanceof ApiError && err.code === "business_locked") {
+      dispatch({ type: "locked" });
+    } else {
+      setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
+    }
+  }, []);
+
+  const applyStatus = useCallback((status: CounterConfig["status"]) => dispatch({ type: status === "locked" ? "locked" : "unlocked" }), []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const c = await counterApi.config();
+      setConfig(c);
+      applyStatus(c.status);
+    } catch (err) {
+      fail(err);
+    }
+  }, [applyStatus, fail]);
+
+  // Load config once paired, then check in every minute (also keeps the owner's "online" dot green).
+  useEffect(() => {
+    if (state.phase === "unpaired") return;
+    if (!config) void refresh();
+    const id = setInterval(() => {
+      counterApi.heartbeat().then((h) => {
+        applyStatus(h.status);
+        setConfig((c) => (c ? { ...c, status: h.status, soft_cap_reached: h.soft_cap_reached } : c));
+      }, fail);
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [state.phase === "unpaired"]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Idle auto-reset, a touch anywhere keeps the conversation alive, and leaving the page clears it.
+  useEffect(() => {
+    const timer = createIdleTimer({ idleMs: settings.idleSec * 1000, countdownMs: 10_000, onCountdown: setCountdown, onReset: () => dispatch({ type: "reset" }) });
+    idle.current = timer;
+    const poke = () => timer.poke();
+    const hide = () => document.hidden && dispatch({ type: "reset" });
+    window.addEventListener("pointerdown", poke);
+    window.addEventListener("keydown", poke);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      timer.stop();
+      window.removeEventListener("pointerdown", poke);
+      window.removeEventListener("keydown", poke);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [settings.idleSec]);
+
+  // A new customer (or a lock) always starts from a quiet tablet.
+  useEffect(() => {
+    if (state.phase !== "conversation") {
+      setHandsFree(false);
+      setError("");
+      player.current?.pause();
+    }
+  }, [state.phase]);
+
+  const play = useCallback((r: Pick<QuickResult, "audio" | "audio_mime">) => {
+    if (!r.audio) return;
+    player.current?.pause();
+    const el = new Audio(`data:${r.audio_mime ?? "audio/wav"};base64,${r.audio}`);
+    player.current = el;
+    void el.play().catch(() => undefined);
+  }, []);
+
+  const speak = useCallback(
+    async (text: string, lang: string) => {
+      try {
+        play(await counterApi.speak({ text, language: lang }));
+      } catch {
+        /* voice is optional: the text stays on screen */
+      }
+    },
+    [play],
+  );
+
+  /** `side` = who spoke (hold-to-talk); undefined = decide from the language heard (hands-free). */
+  const handleResult = useCallback(
+    (r: QuickResult, side?: "staff" | "customer") => {
+      const staff = settingsRef.current.staffLanguage;
+      const who = side ?? (r.source_language === staff ? "staff" : "customer");
+      dispatch({ type: "addLine", line: { id: nextId.current++, side: who, original: r.original, translated: r.translation } });
+      setError("");
+      idle.current?.poke();
+      if (settingsRef.current.voice && r.translation) void speak(r.translation, r.target_language);
+    },
+    [speak],
+  );
+
+  const send = useCallback(
+    async (blob: Blob, ext: string, side?: "staff" | "customer") => {
+      const staff = settingsRef.current.staffLanguage;
+      const customer = languageRef.current;
+      setBusy(true);
+      try {
+        const fields = side
+          ? { source_language: side === "staff" ? staff : customer, target_language: side === "staff" ? customer : staff, speak: false }
+          : { source_language: "auto", target_language: customer, speak: false, pair: `${staff},${customer}` };
+        handleResult(await counterApi.speech(blob, `speech.${ext}`, fields), side);
+      } catch (err) {
+        fail(err);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [fail, handleResult],
+  );
+
+  const sendText = async (text: string, side: "staff" | "customer") => {
+    const staff = settings.staffLanguage;
+    setBusy(true);
+    try {
+      const r = await counterApi.translate({ text, source_language: side === "staff" ? staff : language, target_language: side === "staff" ? language : staff, speak: false });
+      handleResult(r, side);
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ---- microphone ----
+  const format = typeof MediaRecorder !== "undefined" ? pickRecorderFormat((m) => MediaRecorder.isTypeSupported(m)) : null;
+  const stream = useRef<MediaStream | null>(null);
+  const clip = useRef<ReturnType<typeof recordClip> | null>(null);
+  const loop = useRef<{ stop(): void } | null>(null);
+
+  const stopMic = useCallback(() => {
+    loop.current?.stop();
+    loop.current = null;
+    clip.current?.stop();
+    clip.current = null;
+    releaseMic(stream.current);
+    stream.current = null;
+    setRecording(null);
+  }, []);
+  useEffect(() => stopMic, [stopMic]);
+  useEffect(() => {
+    if (state.phase !== "conversation") stopMic();
+  }, [state.phase, stopMic]);
+
+  async function micStream(): Promise<MediaStream | null> {
+    try {
+      stream.current ??= await openMic();
+      return stream.current;
+    } catch {
+      setError("Microphone access was blocked. Allow the microphone for this site.");
+      return null;
+    }
+  }
+
+  async function holdStart(side: "staff" | "customer") {
+    if (!format || busy || clip.current) return;
+    const s = await micStream();
+    if (!s) return;
+    clip.current = recordClip(s, format.mime);
+    setRecording(side);
+  }
+
+  async function holdEnd(side: "staff" | "customer") {
+    const c = clip.current;
+    if (!c || !format) return;
+    clip.current = null;
+    c.stop();
+    setRecording(null);
+    const blob = await c.done;
+    if (blob) await send(blob, format.ext, side);
+  }
+
+  async function toggleHandsFree() {
+    if (handsFree) {
+      stopMic();
+      setHandsFree(false);
+      return;
+    }
+    if (!format) return;
+    const s = await micStream();
+    if (!s) return;
+    loop.current = startTurnLoop(s, format.mime, (blob) => send(blob, format.ext), { onSpeaking: (on) => setRecording(on ? "auto" : null) });
+    setHandsFree(true);
+  }
+
+  // ---- screens ----
+  if (state.phase === "unpaired") return <PairScreen onPaired={() => { dispatch({ type: "paired" }); void refresh(); }} />;
+
+  if (state.phase === "locked")
+    return (
+      <Frame>
+        <div className="m-auto max-w-xl space-y-4 text-center">
+          <h1 className="text-3xl font-black">This counter is paused</h1>
+          <p className="text-lg">Please ask the owner to renew the plan, then check again.</p>
+          <button className="btn btn-primary" onClick={() => void refresh()}>Check again</button>
+        </div>
+      </Frame>
+    );
+
+  const customerTiles = TILES.filter((t) => t.code !== settings.staffLanguage);
+
+  return (
+    <Frame>
+      <header className="flex items-center justify-between gap-3 px-4 py-3">
+        <div className="text-lg font-black">{config?.business.name ?? "Counter"}</div>
+        <div className="flex items-center gap-2">
+          {config?.soft_cap_reached && <span className="rounded-full bg-saffron px-3 py-1 text-sm font-bold text-[#1c1712]">Monthly minutes almost used</span>}
+          {state.phase === "conversation" && <button className="btn" onClick={() => dispatch({ type: "reset" })}>New customer</button>}
+          <button className="btn" aria-label="Settings" onClick={() => setShowSettings(true)}>⚙</button>
+        </div>
+      </header>
+
+      {state.phase === "idle" && (
+        <div className="m-auto w-full max-w-3xl space-y-6 p-6 text-center">
+          <h1 className="text-3xl font-black">Choose your language</h1>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {customerTiles.map((t) => (
+              <button key={t.code} className="rounded-2xl border-2 border-current p-8 text-5xl font-black active:scale-95" onClick={() => dispatch({ type: "pickLanguage", code: t.code })}>
+                {t.native}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {state.phase === "conversation" && (
+        <>
+          <ol className="flex-1 space-y-3 overflow-y-auto px-4 pb-4" aria-live="polite">
+            {state.lines.map((l) => (
+              <LineView key={l.id} line={l} px={settings.textPx} staff={settings.staffLanguage} customer={state.language} onSpeak={(text, lang) => void speak(text, lang)} />
+            ))}
+            {busy && <li className="text-lg opacity-70">Translating…</li>}
+          </ol>
+          {error && <p role="alert" className="mx-4 rounded-xl bg-red-600 px-4 py-3 text-lg font-bold text-white">{error}</p>}
+          {countdown !== null && <p className="mx-4 rounded-xl bg-saffron px-4 py-2 text-center text-lg font-black text-[#1c1712]">Starting over in {countdown}… touch the screen to stay</p>}
+          <div className="grid grid-cols-2 gap-3 p-4">
+            {(["staff", "customer"] as const).map((side) => (
+              <button
+                key={side}
+                disabled={busy || handsFree || !format}
+                className={`rounded-2xl border-2 border-current p-6 text-xl font-black select-none ${recording === side ? "bg-saffron text-[#1c1712]" : ""}`}
+                onPointerDown={() => void holdStart(side)}
+                onPointerUp={() => void holdEnd(side)}
+                onPointerLeave={() => void holdEnd(side)}
+              >
+                🎤 {side === "staff" ? `Staff · ${nameOf(settings.staffLanguage)}` : `Customer · ${nameOf(state.language)}`}
+                <span className="block text-sm font-normal">{recording === side ? "Listening… let go to send" : "Hold to talk"}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 px-4 pb-4">
+            <label className="flex items-center gap-2 text-lg font-bold">
+              <input type="checkbox" checked={handsFree} onChange={() => void toggleHandsFree()} disabled={!format} /> Hands-free {recording === "auto" && "· listening"}
+            </label>
+            <TypeBox disabled={busy} onSend={(text, side) => void sendText(text, side)} />
+          </div>
+        </>
+      )}
+
+      {showSettings && (
+        <SettingsPanel
+          settings={settings}
+          onClose={() => setShowSettings(false)}
+          onChange={(next) => {
+            const merged = { ...overrides, ...next };
+            setOverrides(merged);
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+          }}
+          onUnpair={() => {
+            stopMic();
+            counterToken.clear();
+            setConfig(null);
+            setShowSettings(false);
+            dispatch({ type: "unpaired" });
+          }}
+        />
+      )}
+    </Frame>
+  );
+}
+
+function Frame({ children }: { children: React.ReactNode }) {
+  return <main className="flex min-h-dvh flex-col bg-[#fff8ec] text-[#1c1712]">{children}</main>;
+}
+
+function LineView({ line, px, staff, customer, onSpeak }: { line: Line; px: number; staff: string; customer: string; onSpeak: (text: string, lang: string) => void }) {
+  const mine = line.side === "staff";
+  const targetLang = mine ? customer : staff;
+  return (
+    <li className={`rounded-2xl border-2 border-current p-4 ${mine ? "bg-saffron" : "bg-white"}`}>
+      <div className="text-sm font-bold uppercase opacity-70">{mine ? "Staff" : "Customer"} said</div>
+      <div style={{ fontSize: px * 0.6 }} className="opacity-80">{line.original}</div>
+      <div className="mt-1 flex items-start justify-between gap-3">
+        <div style={{ fontSize: px }} className="font-black leading-tight">{line.translated}</div>
+        <button className="btn shrink-0" aria-label="Play voice" onClick={() => onSpeak(line.translated, targetLang)}>🔊</button>
+      </div>
+    </li>
+  );
+}
+
+function TypeBox({ disabled, onSend }: { disabled: boolean; onSend: (text: string, side: "staff" | "customer") => void }) {
+  const [text, setText] = useState("");
+  const go = (side: "staff" | "customer") => {
+    if (!text.trim()) return;
+    onSend(text.trim(), side);
+    setText("");
+  };
+  return (
+    <div className="flex min-w-64 flex-1 gap-2">
+      <input className="min-w-0 flex-1 rounded-xl border-2 border-current bg-white px-3 py-2 text-lg" placeholder="Or type here…" value={text} onChange={(e) => setText(e.target.value)} />
+      <button className="btn" disabled={disabled} onClick={() => go("staff")}>As staff</button>
+      <button className="btn" disabled={disabled} onClick={() => go("customer")}>As customer</button>
+    </div>
+  );
+}
+
+function PairScreen({ onPaired }: { onPaired: () => void }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function pair() {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await counterApi.pair(code.trim());
+      counterToken.set(res.token);
+      onPaired();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not pair. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Frame>
+      <div className="m-auto w-full max-w-md space-y-4 p-6 text-center">
+        <h1 className="text-3xl font-black">Set up this tablet</h1>
+        <p className="text-lg">In the Business page on your phone or computer choose “Add tablet”, then type the 8-letter code here.</p>
+        <input
+          className="w-full rounded-xl border-2 border-current bg-white px-4 py-3 text-center text-3xl font-black tracking-widest uppercase"
+          maxLength={8}
+          autoCapitalize="characters"
+          autoComplete="off"
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          aria-label="Pairing code"
+        />
+        {error && <p role="alert" className="font-bold text-red-700">{error}</p>}
+        <button className="btn btn-primary w-full" disabled={busy || code.trim().length < 8} onClick={() => void pair()}>{busy ? "Pairing…" : "Pair tablet"}</button>
+      </div>
+    </Frame>
+  );
+}
+
+function SettingsPanel({ settings, onChange, onClose, onUnpair }: { settings: Settings; onChange: (s: Partial<Settings>) => void; onClose: () => void; onUnpair: () => void }) {
+  const [unlocked, setUnlocked] = useState(false);
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState("");
+  async function unlock() {
+    try {
+      await counterApi.verifyPin(pin);
+      setUnlocked(true);
+      setError("");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not check the PIN.");
+    }
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Counter settings">
+      <div className="w-full max-w-md space-y-4 rounded-2xl border-2 border-current bg-[#fff8ec] p-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-black">Staff settings</h2>
+          <button className="btn" onClick={onClose}>Close</button>
+        </div>
+        {!unlocked ? (
+          <div className="space-y-3">
+            <input className="w-full rounded-xl border-2 border-current bg-white px-4 py-3 text-center text-2xl tracking-widest" type="password" inputMode="numeric" maxLength={6} placeholder="Staff PIN" aria-label="Staff PIN" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+            {error && <p role="alert" className="font-bold text-red-700">{error}</p>}
+            <button className="btn btn-primary w-full" disabled={pin.length < 4} onClick={() => void unlock()}>Unlock</button>
+          </div>
+        ) : (
+          <div className="space-y-3 text-lg">
+            <label className="flex items-center justify-between gap-3">Staff language
+              <select className="rounded-lg border-2 border-current bg-white p-2" value={settings.staffLanguage} onChange={(e) => onChange({ staffLanguage: e.target.value })}>
+                {TILES.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center justify-between gap-3">Speak translations aloud
+              <input type="checkbox" checked={settings.voice} onChange={(e) => onChange({ voice: e.target.checked })} />
+            </label>
+            <label className="flex items-center justify-between gap-3">Text size
+              <select className="rounded-lg border-2 border-current bg-white p-2" value={settings.textPx} onChange={(e) => onChange({ textPx: Number(e.target.value) })}>
+                {[28, 32, 40, 48].map((n) => <option key={n} value={n}>{n}px</option>)}
+              </select>
+            </label>
+            <label className="flex items-center justify-between gap-3">Start over after
+              <select className="rounded-lg border-2 border-current bg-white p-2" value={settings.idleSec} onChange={(e) => onChange({ idleSec: Number(e.target.value) })}>
+                {[60, 90, 180, 300].map((n) => <option key={n} value={n}>{n} seconds</option>)}
+              </select>
+            </label>
+            <button className="btn w-full" onClick={onUnpair}>Unpair this tablet</button>
+            <p className="text-sm opacity-70">Tip: pin the browser to this page (Android “screen pinning” or kiosk mode) so customers cannot leave it.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
