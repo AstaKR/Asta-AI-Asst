@@ -67,6 +67,38 @@ Short-lived JWT (`LIVEKIT_TOKEN_TTL_SECONDS`, default 600 s — only needs to be
 - `roomConfig`: `max_participants = MAX_PARTICIPANTS + 1`, and (if translation is enabled) an explicit dispatch of
   agent `AGENT_NAME` with metadata `{room_code, max_duration_seconds, per_call_limits, started_at}`
 
+## Business counters
+
+A business pairs shared tablets that translate between staff and customers. Nothing said at the counter is stored: only usage numbers (minutes, characters) are kept.
+
+**Owner / staff (signed in, session cookie):**
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/business/` | `{name}` creates the business, a 14-day trial and the owner. 409 if you already have one |
+| GET | `/api/business/me/` | Business, role, plan, `status`, `minutes_used` / `minutes_cap` (calendar month), devices |
+| PUT | `/api/business/pin/` | Owner only. `{pin}` 4-6 digits; stored hashed; unlocks tablet settings |
+| POST | `/api/business/devices/pairing-code/` | Owner only. `{device_name, staff_language}` returns `{code, expires_at}`: 8 characters, single use, 10 minutes. 409 when the plan's tablet count is reached |
+| DELETE | `/api/business/devices/<id>/` | Owner only. Revokes the tablet's token at once |
+| GET | `/api/business/usage/?from=&to=` | Days, language pairs, busy hours, device online state (online = seen in the last 3 minutes) |
+| GET | `/api/business/usage.csv?from=&to=` | `date,minutes,conversations` |
+| GET | `/api/business/plans/` | Counter plans that can be bought |
+| POST | `/api/business/billing/subscribe/` | Owner only. `{plan_code}` returns `{short_url}` (Razorpay checkout) |
+
+**Tablet (header `Authorization: Device <token>`, no cookies):**
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/counter/pair/` | No auth. `{code}` returns `{token, device}` (shown once). 5 wrong codes per IP lock pairing for an hour |
+| GET | `/api/counter/config/` | Business name, staff language, `status`, `soft_cap_reached`. Answers even when locked |
+| POST | `/api/counter/heartbeat/` | Every 60 s; returns `{ok, status, soft_cap_reached}` |
+| POST | `/api/counter/verify-pin/` | `{pin}`; 5 wrong tries lock it for 10 minutes |
+| POST | `/api/counter/translate/`, `/speech/`, `/speak/` | Same bodies and replies as `/api/quick/text|speech|speak/` |
+
+Status: `trial` (14 days) → `active` (paid) → `grace` (5 days after a failed renewal) → `locked`. A locked business gets `402 {code: "business_locked"}`; at 150% of the plan's minutes `429 {code: "business_cap"}` (a warning shows at 100%). Counter errors are plain sentences with a `code`: `provider`, `unsupported_text`, `no_speech`, `unknown_language`.
+
+**Razorpay webhook:** `POST /api/billing/razorpay/webhook/` (no login). The `X-Razorpay-Signature` header must be the HMAC-SHA256 of the raw body with `RAZORPAY_WEBHOOK_SECRET`, otherwise 400. Events are applied once per `X-Razorpay-Event-Id`. `subscription.activated|charged` → active and sets the plan and period end; `halted|pending` → grace; `cancelled|completed` → access runs to the period end.
+
 ## Internal (worker → backend)
 
 | Method | Path | Auth | Description |

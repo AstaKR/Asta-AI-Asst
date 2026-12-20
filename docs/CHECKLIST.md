@@ -104,3 +104,16 @@ Legend: [x] done & verified · [~] implemented, verification pending (needs cred
 - [x] Web Translate page: language selectors, swap, copy, clear, mic, play/pause/resume/stop, char count, states
 - [x] `GET /api/ai/capabilities/`
 - [ ] Native Tamil/Hindi listeners check the Sarvam voices
+
+## Counter mode (business tablets)
+
+Built and tested in code (backend 280+ tests, web vitest, build). Not yet tried on real devices:
+
+- [x] Business, pairing, device tokens, limits, usage report, CSV, Razorpay webhook (backend tests)
+- [x] Counter kiosk page `/counter`, owner page `/business` (type-check, unit tests, build)
+- [ ] Pair a real Android tablet in Chrome kiosk mode (screen pinning) and talk Tamil ↔ English and Tamil ↔ Hindi at a real counter
+- [ ] Hands-free mode in a noisy room; hold-to-talk with wet or gloved fingers
+- [ ] Razorpay **test mode** end to end: create the plan, set `razorpay_plan_id` on the plan in admin, subscribe, receive a real webhook
+- [ ] Idle reset (90 s + 10 s countdown) and "hide page clears text" on the tablet
+- [ ] Pilot: one business, 30 days, then set the real prices
+
