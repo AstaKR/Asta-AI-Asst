@@ -187,7 +187,7 @@ REST_FRAMEWORK = {
         "direct_call": env("DIRECT_CALL_RATE", "30/hour"),
         "admin_keys": env("ADMIN_KEYS_RATE", "30/hour"),
         "counter_pair": env("COUNTER_PAIR_RATE", "20/hour"),
-        "counter": env("COUNTER_RATE", "600/hour"),
+        "counter": env("COUNTER_RATE", "3000/hour"),
     },
 }
 

@@ -29,6 +29,21 @@ MAX_WRONG_PINS = 5
 WRONG_PIN_WINDOW_SECONDS = 600
 
 
+def _client_ip(request) -> str:
+    """The caller's address. X-Forwarded-For is only believed when proxies are declared (TRUSTED_PROXIES);
+    otherwise anyone could dodge the wrong-code limit by changing that header."""
+    return BaseThrottle().get_ident(request) if settings.TRUSTED_PROXIES else request.META.get("REMOTE_ADDR", "")
+
+
+def _count_failure(key: str, window: int) -> None:
+    """Atomic increment (so parallel guesses are all counted)."""
+    if not cache.add(key, 1, window):
+        try:
+            cache.incr(key)
+        except ValueError:  # expired between add and incr
+            cache.set(key, 1, window)
+
+
 def _claim_code(record: PairingCode) -> bool:
     """Atomically mark the code used; False if someone else redeemed it first (one code, one tablet)."""
     return PairingCode.objects.filter(pk=record.pk, used_at__isnull=True).update(used_at=timezone.now()) == 1
@@ -43,13 +58,13 @@ class PairView(APIView):
     throttle_scope = "counter_pair"
 
     def post(self, request):
-        key = f"counter-pair-fail:{BaseThrottle().get_ident(request)}"
+        key = f"counter-pair-fail:{_client_ip(request)}"
         if cache.get(key, 0) >= MAX_WRONG_CODES:
             return Response({"detail": "Too many wrong codes. Try again in an hour."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
         code = str(request.data.get("code", "")).strip().upper()
         record = PairingCode.objects.select_related("business__plan").filter(code_hash=hash_secret(code), used_at__isnull=True).first() if code else None
         if record is None or record.expires_at <= timezone.now():
-            cache.set(key, cache.get(key, 0) + 1, WRONG_CODE_WINDOW_SECONDS)
+            _count_failure(key, WRONG_CODE_WINDOW_SECONDS)
             return Response({"detail": "That code is not valid or has expired. Ask the owner for a new one."}, status=status.HTTP_400_BAD_REQUEST)
         biz = record.business
         cap = biz.plan.counter_devices if biz.plan else 1
@@ -103,7 +118,7 @@ class VerifyPinView(APIView):
         if not stored:
             return Response({"detail": "No staff PIN is set. Ask the owner to set one in the Business page."}, status=status.HTTP_400_BAD_REQUEST)
         if not check_password(str(request.data.get("pin", "")), stored):
-            cache.set(key, cache.get(key, 0) + 1, WRONG_PIN_WINDOW_SECONDS)
+            _count_failure(key, WRONG_PIN_WINDOW_SECONDS)
             return Response({"detail": "That PIN is not correct."}, status=status.HTTP_400_BAD_REQUEST)
         cache.delete(key)
         return Response({"ok": True})

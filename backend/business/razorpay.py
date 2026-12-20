@@ -33,8 +33,11 @@ def create_subscription(plan: Plan, business: Business) -> dict:
         raise ProviderError("Could not reach the payment provider.") from exc
     if res.status_code >= 300:
         raise ProviderError("The payment provider did not accept the request.")
-    data = res.json()
-    return {"subscription_id": data["id"], "short_url": data["short_url"]}
+    try:
+        data = res.json()
+        return {"subscription_id": data["id"], "short_url": data["short_url"]}
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ProviderError("The payment provider sent an unexpected reply.") from exc
 
 
 def verify_signature(body: bytes, signature: str, secret: str) -> bool:
@@ -84,10 +87,10 @@ def _apply(event: dict) -> None:
     now = timezone.now()
     if name in ("subscription.activated", "subscription.charged"):
         end = entity.get("current_end")
-        if end:
-            new_end = datetime.fromtimestamp(end, dt_tz.utc)
-            if biz.period_end is None or new_end > biz.period_end:
-                biz.period_end = new_end
+        # No end date from Razorpay: allow a month rather than an access that never expires.
+        new_end = datetime.fromtimestamp(end, dt_tz.utc) if end else now + timedelta(days=31)
+        if biz.period_end is None or new_end > biz.period_end:
+            biz.period_end = new_end
         plan = Plan.objects.filter(razorpay_plan_id=entity.get("plan_id", "")).exclude(razorpay_plan_id="").first()
         if plan:
             biz.plan = plan
@@ -100,4 +103,9 @@ def _apply(event: dict) -> None:
             biz.status = Business.Status.GRACE
             biz.grace_until = now + timedelta(days=GRACE_DAYS)
             biz.save(update_fields=["status", "grace_until"])
-    # cancelled / completed: access simply runs to period_end; unknown events are ignored.
+    elif name in ("subscription.cancelled", "subscription.completed"):
+        # Paid access runs to period_end and then stops: no grace period for a deliberate cancel.
+        if biz.period_end:
+            biz.grace_until = biz.period_end
+            biz.save(update_fields=["grace_until"])
+    # unknown events are ignored.

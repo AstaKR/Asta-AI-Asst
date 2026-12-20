@@ -61,6 +61,7 @@ export function CounterPage() {
   const fail = useCallback((err: unknown) => {
     if (err instanceof ApiError && err.status === 401) {
       counterToken.clear();
+      setConfig(null);
       dispatch({ type: "unpaired" });
     } else if (err instanceof ApiError && err.code === "business_locked") {
       dispatch({ type: "locked" });
@@ -229,15 +230,20 @@ export function CounterPage() {
     }
   }
 
+  const pressed = useRef<"staff" | "customer" | null>(null);
+
   async function holdStart(side: "staff" | "customer") {
     if (!format || busy || clip.current) return;
+    pressed.current = side;
     const s = await micStream();
-    if (!s) return;
+    // The finger may have lifted while the permission prompt was open: then there is nothing to record.
+    if (!s || pressed.current !== side) return;
     clip.current = recordClip(s, format.mime);
     setRecording(side);
   }
 
   async function holdEnd(side: "staff" | "customer") {
+    if (pressed.current === side) pressed.current = null;
     const c = clip.current;
     if (!c || !format) return;
     clip.current = null;

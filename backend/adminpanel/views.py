@@ -118,7 +118,7 @@ class OverviewView(APIView):
                     "usage": totals,
                     "limits": settings.DAILY_LIMITS,
                     "active_calls": CallRoom.objects.filter(status=CallRoom.Status.ACTIVE).count(),
-                    "users_total": User.objects.count(),
+                    "users_total": User.objects.filter(service_for__isnull=True).count(),
                 },
                 "period_cost_inr": round(sum(d["cost_inr"]["total"] for d in series), 2),
                 "top_users": [{"id": u.id, "name": _name(u), "calls": u.calls_today, "assistant": u.assistant_today} for u in top],
@@ -165,7 +165,7 @@ class UsersView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        qs = User.objects.select_related("phone").order_by("-date_joined")
+        qs = User.objects.filter(service_for__isnull=True).select_related("phone").order_by("-date_joined")
         if q := request.query_params.get("q", "").strip():
             qs = qs.filter(Q(username__icontains=q) | Q(phone__number__icontains=q) | Q(language_preference__display_name__icontains=q))
         pager = UserPage()
@@ -183,11 +183,11 @@ class UserDetailView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request, pk):
-        u = get_object_or_404(User.objects.select_related("phone"), pk=pk)
+        u = get_object_or_404(User.objects.filter(service_for__isnull=True).select_related("phone"), pk=pk)
         return Response({**_user_row(u), "usage": usage_for(u)})
 
     def patch(self, request, pk):
-        u = get_object_or_404(User, pk=pk)
+        u = get_object_or_404(User.objects.filter(service_for__isnull=True), pk=pk)
         s = UserUpdateSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         d = s.validated_data

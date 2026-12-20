@@ -35,7 +35,7 @@ class DeviceAuthentication(BaseAuthentication):
         if len(parts) != 2:
             raise AuthenticationFailed("Invalid device token.")
         device = CounterDevice.objects.select_related("business__service_user").filter(token_hash=hash_secret(parts[1].decode())).first()
-        if device is None or device.revoked_at is not None:
+        if device is None or device.revoked_at is not None or not device.business.service_user.is_active:
             raise AuthenticationFailed("This tablet is no longer paired. Pair it again with a new code.")
         return device.business.service_user, device
 

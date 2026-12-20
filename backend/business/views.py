@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 
 from .access import get_membership
 from .auth import generate_code, hash_secret
-from .limits import minutes_this_month
+from .limits import minutes_this_month, refresh_status
 from billing.models import Plan
 from quick.models import QuickUsage
 
@@ -24,6 +24,7 @@ from .serializers import BusinessCreateSerializer, PairingCodeSerializer, PinSer
 
 def _me(membership) -> dict:
     biz = membership.business
+    refresh_status(biz)
     return business_dict(biz, membership.role, minutes=minutes_this_month(biz))
 
 
@@ -85,8 +86,7 @@ class PairingCodeView(APIView):
         s.is_valid(raise_exception=True)
         biz = membership.business
         cap = biz.plan.counter_devices if biz.plan else 1
-        waiting = biz.pairing_codes.filter(used_at__isnull=True, expires_at__gt=timezone.now()).count()
-        if biz.devices.filter(revoked_at__isnull=True).count() + waiting >= cap:
+        if biz.devices.filter(revoked_at__isnull=True).count() >= cap:
             return Response({"detail": f"Your plan allows {cap} tablet(s). Remove one first."}, status=status.HTTP_409_CONFLICT)
         code = generate_code()
         record = PairingCode.objects.create(

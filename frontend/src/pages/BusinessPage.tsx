@@ -83,6 +83,9 @@ function Overview({ biz, plans, onError }: { biz: BusinessInfo; plans: BuyablePl
         {bar.tone === "soft" && <p className="mt-1 text-sm">You have used this month's minutes. Counters keep working until 150%.</p>}
         {bar.tone === "hard" && <p className="mt-1 text-sm font-bold text-red-700">Counters have stopped for this month. Upgrade to continue.</p>}
       </div>
+      {biz.role === "owner" && plans.length === 0 && (biz.status === "locked" || biz.status === "grace") && (
+        <p className="text-sm">Online payment is not set up yet. Please contact your administrator to switch on a paid plan.</p>
+      )}
       {biz.role === "owner" && plans.length > 0 && (
         <div className="flex flex-wrap gap-3">
           {plans.map((p) => (

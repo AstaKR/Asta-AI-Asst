@@ -27,6 +27,7 @@ export interface CounterState {
 
 function messageOf(data: unknown, status: number): string {
   if (data && typeof data === "object" && typeof (data as { detail?: unknown }).detail === "string") return (data as { detail: string }).detail;
+  if (status === 429) return "Too many requests. Please wait a moment and try again.";
   if (status >= 500) return "The translator is busy. Please try again.";
   return `Request failed (${status})`;
 }

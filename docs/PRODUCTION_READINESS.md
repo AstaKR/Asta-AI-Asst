@@ -71,7 +71,7 @@ credit exhaustion stops processing without retries · `TRANSLATION_ENABLED=false
 - [x] Account hardening: login lockout and email-code password reset are built. Open: SMTP account on the server, optional SSO
 - [ ] Privacy review: user-facing privacy notice, provider DPA/terms, DPDP compliance
 - [ ] Load test concurrency against provider rate limits (STT 20 concurrent sockets, TTS 30/min on starter plan)
-- [ ] Counter mode: set `RAZORPAY_*` and the webhook URL, create plans in admin with a `razorpay_plan_id`, shared cache (Redis) so pairing and PIN lockouts hold across processes, customer-facing notice on the counter that voice and text go to the AI provider (nothing is stored here)
+- [ ] Counter mode: set `RAZORPAY_*` and the webhook URL, create plans in admin with a `razorpay_plan_id`, shared cache (Redis, `REDIS_URL`) so pairing and PIN lockouts hold across processes, `TRUSTED_PROXIES` set to the number of proxies in front (otherwise the client address is the socket address), customer-facing notice on the counter that voice and text go to the AI provider (nothing is stored here)
 - [ ] Accessibility review of the call screen (keyboard, screen reader live regions) and mobile device testing
 
 ## Incoming-call push notifications (phone app)
