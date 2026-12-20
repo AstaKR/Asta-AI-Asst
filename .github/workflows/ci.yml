@@ -8,6 +8,9 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    env:
+      # Tests need settings to load; DEBUG gives a throwaway dev secret key (never a real one in CI).
+      DJANGO_DEBUG: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
