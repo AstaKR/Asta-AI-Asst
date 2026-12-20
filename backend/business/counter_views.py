@@ -14,6 +14,7 @@ from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .auth import DeviceAuthentication, IsCounterDevice, generate_token, hash_secret
+from meetings.errors import BudgetExceeded, ProviderError, ProviderRequestError
 from quick.views import QuickSpeakView, QuickSpeechView, QuickTextView
 
 from . import razorpay
@@ -22,6 +23,7 @@ from .models import CounterDevice, PairingCode
 
 MAX_WRONG_CODES = 5
 WRONG_CODE_WINDOW_SECONDS = 3600
+BUSY = "The translator is busy. Please try again."
 MAX_WRONG_PINS = 5
 WRONG_PIN_WINDOW_SECONDS = 600
 
@@ -124,6 +126,20 @@ class _CounterMixin:
 
     def usage_extra(self, request) -> dict:
         return {"device": request.auth}
+
+    def _run(self, fn):
+        """Same as the quick views, but every failure is a plain sentence a customer at the counter can read."""
+        try:
+            response = fn()
+        except ProviderRequestError:
+            return Response({"detail": "Please speak or type Tamil, Hindi or English.", "code": "unsupported_text"}, status=422)
+        except BudgetExceeded:
+            return Response({"detail": BUSY, "code": "provider"}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        except ProviderError:
+            return Response({"detail": BUSY, "code": "provider"}, status=status.HTTP_502_BAD_GATEWAY)
+        if getattr(response, "data", None) and response.data.get("code") == "no_speech":
+            response.data["detail"] = "I did not hear anything. Please speak again."
+        return response
 
 
 class CounterTextView(_CounterMixin, QuickTextView):
