@@ -295,3 +295,66 @@ export const contactsApi = {
     request<Contact>(`/contacts/${id}/`, "PATCH", body),
   remove: (id: number) => request<void>(`/contacts/${id}/`, "DELETE"),
 };
+
+// ---------- Business counters (owner) ----------
+
+export interface BusinessDevice {
+  id: number;
+  name: string;
+  staff_language: string;
+  paired_at: string;
+  last_seen_at: string | null;
+}
+
+export interface BusinessInfo {
+  id: number;
+  name: string;
+  logo_url: string;
+  status: "trial" | "active" | "grace" | "locked";
+  role: "owner" | "staff";
+  trial_ends_at: string;
+  period_end: string | null;
+  grace_until: string | null;
+  plan: { code: string; name: string; price_inr_month: number; counter_monthly_minutes: number; counter_devices: number } | null;
+  minutes_used: number;
+  minutes_cap: number;
+  devices: BusinessDevice[];
+}
+
+export interface BusinessUsage {
+  days: { date: string; minutes: number; conversations: number }[];
+  languages: { pair: string; count: number }[];
+  hours: { hour: number; count: number }[];
+  devices: { id: number; name: string; last_seen_at: string | null; online: boolean }[];
+}
+
+export interface BuyablePlan {
+  code: string;
+  name: string;
+  price_inr_month: number;
+  counter_monthly_minutes: number;
+  counter_devices: number;
+}
+
+export const businessApi = {
+  create: (name: string) => request<BusinessInfo>("/business/", "POST", { name }),
+  me: () => request<BusinessInfo>("/business/me/"),
+  setPin: (pin: string) => request<void>("/business/pin/", "PUT", { pin }),
+  pairingCode: (device_name: string, staff_language: string) =>
+    request<{ code: string; expires_at: string }>("/business/devices/pairing-code/", "POST", { device_name, staff_language }),
+  revokeDevice: (id: number) => request<void>(`/business/devices/${id}/`, "DELETE"),
+  usage: (from?: string, to?: string) => {
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    return request<BusinessUsage>(`/business/usage/?${params}`);
+  },
+  csvUrl: (from?: string, to?: string) => {
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    return `/api/business/usage.csv?${params}`;
+  },
+  plans: () => request<BuyablePlan[]>("/business/plans/"),
+  subscribe: (plan_code: string) => request<{ short_url: string }>("/business/billing/subscribe/", "POST", { plan_code }),
+};

@@ -159,3 +159,11 @@ def test_provider_failure_is_502(make_business, paid_plan, monkeypatch):
     monkeypatch.setattr("business.razorpay.httpx.Client", lambda *a, **k: real(*a, **{**k, "transport": httpx.MockTransport(lambda r: httpx.Response(500))}))
     _, owner, _ = make_business()
     assert owner.post("/api/business/billing/subscribe/", {"plan_code": "counter-basic"}, format="json").status_code == 502
+
+
+def test_buyable_counter_plans_listed_for_members(make_business, paid_plan):
+    Plan.objects.create(code="hidden", name="No razorpay id", price_inr_month=1, daily_call_minutes=0, daily_assistant_requests=0, monthly_meeting_minutes=0, daily_phone_calls=0, counter_monthly_minutes=100)
+    _, owner, _ = make_business()
+    res = owner.get("/api/business/plans/")
+    assert res.status_code == 200
+    assert res.json() == [{"code": "counter-basic", "name": "Counter basic", "price_inr_month": 999, "counter_monthly_minutes": 2000, "counter_devices": 3}]

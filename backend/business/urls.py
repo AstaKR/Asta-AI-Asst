@@ -8,6 +8,7 @@ urlpatterns = [
     path("business/pin/", views.BusinessPinView.as_view(), name="business-pin"),
     path("business/usage/", views.UsageView.as_view(), name="business-usage"),
     path("business/usage.csv", views.UsageCsvView.as_view(), name="business-usage-csv"),
+    path("business/plans/", views.BuyablePlansView.as_view(), name="business-plans"),
     path("business/billing/subscribe/", views.SubscribeView.as_view(), name="business-subscribe"),
     path("billing/razorpay/webhook/", counter_views.RazorpayWebhookView.as_view(), name="razorpay-webhook"),
     path("business/devices/pairing-code/", views.PairingCodeView.as_view(), name="business-pairing-code"),

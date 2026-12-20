@@ -211,3 +211,11 @@ class SubscribeView(APIView):
         biz.razorpay_subscription_id = sub["subscription_id"]
         biz.save(update_fields=["razorpay_subscription_id"])
         return Response({"short_url": sub["short_url"]})
+
+
+class BuyablePlansView(APIView):
+    """Counter plans an owner can subscribe to (needs a Razorpay plan id)."""
+
+    def get(self, request):
+        plans = Plan.objects.filter(active=True, counter_monthly_minutes__gt=0).exclude(razorpay_plan_id="").order_by("sort", "price_inr_month")
+        return Response([{"code": p.code, "name": p.name, "price_inr_month": p.price_inr_month, "counter_monthly_minutes": p.counter_monthly_minutes, "counter_devices": p.counter_devices} for p in plans])
