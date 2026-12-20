@@ -43,10 +43,10 @@ Gap: no business entity, no device pairing, no kiosk screen, no payments, no usa
 | Model | Fields | Notes |
 |---|---|---|
 | `Business` | name, logo (optional), `plan` → `billing.Plan`, `status` (trial / active / grace / locked), `trial_ends_at`, `period_end`, `grace_until`, `razorpay_customer_id`, `razorpay_subscription_id` | One plan per business |
-| `BusinessMember` | business, user, `role` (owner / staff), `staff_pin_hash` (owner only) | A user belongs to at most one business in phase 1 |
+| `BusinessMember` | business, user, `role` (owner / staff) | A user belongs to at most one business in phase 1. The counter's staff PIN is stored on `Business.counter_pin_hash` |
 | `CounterDevice` | business, name, `staff_language`, `token_hash`, `paired_at`, `last_seen_at`, `revoked_at` | A tablet; no personal login on it |
 | `PairingCode` | business, device name, code hash, `expires_at` (10 min), `used_at` | 8-character one-time code shown to the owner |
-| `CounterUsage` | business, device, day, `stt_seconds`, `translate_chars`, `tts_chars`, `conversations` | Numbers only; never text |
+| usage | existing `QuickUsage` gains a nullable `device` column; the business's hidden service user owns the rows | Numbers only; never text. Replaces a separate `CounterUsage` table so the quick-translate code is reused |
 
 Migration is additive. Existing user-level subscriptions keep working; a user with no business behaves as today.
 
