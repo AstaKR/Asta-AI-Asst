@@ -9,19 +9,14 @@ from rest_framework.views import APIView
 
 from .access import get_membership
 from .auth import generate_code, hash_secret
-from .limits import minutes_used
+from .limits import minutes_this_month
 from .models import Business, CounterDevice, PairingCode
 from .serializers import BusinessCreateSerializer, PairingCodeSerializer, PinSerializer, business_dict
 
 
-def _month_start():
-    now = timezone.localtime()
-    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-
-
 def _me(membership) -> dict:
     biz = membership.business
-    return business_dict(biz, membership.role, minutes=minutes_used(biz, _month_start(), timezone.now() + timedelta(days=1)))
+    return business_dict(biz, membership.role, minutes=minutes_this_month(biz))
 
 
 class BusinessCreateView(APIView):

@@ -65,7 +65,7 @@ def test_device_token_authenticates_heartbeat(make_business):
     _, owner, _ = make_business()
     token = pair(issue(owner)).json()["token"]
     res = device_client(token).post("/api/counter/heartbeat/", format="json")
-    assert res.status_code == 200 and res.json() == {"ok": True}
+    assert res.status_code == 200 and res.json()["ok"] is True
     assert CounterDevice.objects.get().last_seen_at is not None
 
 

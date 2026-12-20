@@ -1,5 +1,6 @@
 """API used by the counter tablet itself (device token, no personal login)."""
 
+from django.contrib.auth.hashers import check_password
 from django.core.cache import cache
 from django.utils import timezone
 from rest_framework import status
@@ -11,10 +12,13 @@ from rest_framework.views import APIView
 from .auth import DeviceAuthentication, IsCounterDevice, generate_token, hash_secret
 from quick.views import QuickSpeakView, QuickSpeechView, QuickTextView
 
+from .limits import check_business, refresh_status, minutes_this_month
 from .models import CounterDevice, PairingCode
 
 MAX_WRONG_CODES = 5
 WRONG_CODE_WINDOW_SECONDS = 3600
+MAX_WRONG_PINS = 5
+WRONG_PIN_WINDOW_SECONDS = 600
 
 
 class PairView(APIView):
@@ -45,6 +49,52 @@ class PairView(APIView):
         return Response({"token": token, "device": {"id": device.id, "name": device.name}})
 
 
+def _state(biz) -> dict:
+    """Status the tablet shows; unlike translate calls this never raises, so a locked tablet can say why."""
+    current = refresh_status(biz)
+    cap = biz.plan.counter_monthly_minutes if biz.plan else 0
+    return {"status": current, "soft_cap_reached": bool(cap) and minutes_this_month(biz) >= cap}
+
+
+class ConfigView(APIView):
+    authentication_classes = [DeviceAuthentication]
+    permission_classes = [IsCounterDevice]
+
+    def get(self, request):
+        device = request.auth
+        biz = device.business
+        return Response(
+            {
+                "business": {"name": biz.name, "logo_url": biz.logo_url},
+                "device": {"id": device.id, "name": device.name},
+                "staff_language": device.staff_language,
+                "plan": {"voice": True},
+                **_state(biz),
+            }
+        )
+
+
+class VerifyPinView(APIView):
+    """Unlocks the tablet's settings screen. Five wrong tries lock it for ten minutes."""
+
+    authentication_classes = [DeviceAuthentication]
+    permission_classes = [IsCounterDevice]
+
+    def post(self, request):
+        device = request.auth
+        key = f"counter-pin-fail:{device.id}"
+        if cache.get(key, 0) >= MAX_WRONG_PINS:
+            return Response({"detail": "Too many wrong PINs. Try again in ten minutes."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        stored = device.business.counter_pin_hash
+        if not stored:
+            return Response({"detail": "No staff PIN is set. Ask the owner to set one in the Business page."}, status=status.HTTP_400_BAD_REQUEST)
+        if not check_password(str(request.data.get("pin", "")), stored):
+            cache.set(key, cache.get(key, 0) + 1, WRONG_PIN_WINDOW_SECONDS)
+            return Response({"detail": "That PIN is not correct."}, status=status.HTTP_400_BAD_REQUEST)
+        cache.delete(key)
+        return Response({"ok": True})
+
+
 class HeartbeatView(APIView):
     authentication_classes = [DeviceAuthentication]
     permission_classes = [IsCounterDevice]
@@ -53,7 +103,7 @@ class HeartbeatView(APIView):
         device = request.auth
         device.last_seen_at = timezone.now()
         device.save(update_fields=["last_seen_at"])
-        return Response({"ok": True})
+        return Response({"ok": True, **_state(device.business)})
 
 
 class _CounterMixin:
@@ -62,6 +112,10 @@ class _CounterMixin:
     authentication_classes = [DeviceAuthentication]
     permission_classes = [IsCounterDevice]
     throttle_scope = "counter"
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        check_business(request.auth.business)
 
     def usage_extra(self, request) -> dict:
         return {"device": request.auth}
