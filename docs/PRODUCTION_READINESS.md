@@ -5,7 +5,7 @@ end to end with credentials and real users (see [TEST_REPORT.md](TEST_REPORT.md)
 
 ## Known limitations
 
-- Only calls made inside this app (WebRTC). No PSTN/SIM or WhatsApp calls.
+- Calls inside the app (WebRTC) work. Calls to normal phone numbers are coded but switched off until a SIP trunk, a Linux LiveKit SIP server and a real-line test exist (see TELEPHONY.md). No WhatsApp calls.
 - Two participants per call; languages ta-IN, hi-IN, en-IN (the pipeline supports any Sarvam language; the UI and
   backend whitelist three).
 - Translation is per completed utterance, not simultaneous: expect a delay of roughly "end of sentence +
@@ -16,7 +16,7 @@ end to end with credentials and real users (see [TEST_REPORT.md](TEST_REPORT.md)
 - `SARVAM_STT_API=legacy` and `SARVAM_TTS_MODE=stream` are implemented from docs but have lower confidence.
 - Local `livekit-server --dev` is not reachable from other devices without network configuration; use LiveKit Cloud
   or a properly deployed server for real two-device calls.
-- Accounts are username/password. A mobile number is added and verified in Settings. A forgotten password is reset by an SMS code sent to that number, so users with no verified number need an administrator. No email verification or social login.
+- Accounts are username/password plus an email address. The email is confirmed in Settings with a mailed code, and a forgotten password is reset by a code mailed to the confirmed address (the server needs SMTP settings: `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`). Users with no confirmed email need an administrator. No SMS and no social login. Mobile numbers that route phone calls are set by an administrator.
 - Usage limits are global per deployment (budget protection), not per user.
 - Browser support: tested build targets evergreen browsers; output-device selection works only where
   `setSinkId` exists (Chrome/Edge). Mobile Safari autoplay requires the "Tap to enable call audio" button.
@@ -68,7 +68,17 @@ credit exhaustion stops processing without retries · `TRANSLATION_ENABLED=false
 - [ ] Run the worker with `python -m translation_worker.main start` under a process manager; scale horizontally
 - [ ] Secret management (not plain `.env` on servers); rotate keys; separate dev/prod Sarvam keys with spending limits
 - [ ] Monitoring: worker errors, provider error rates, latency p95, usage vs budget alerts
-- [ ] Account hardening: email verification, lockout, optional SSO (password reset by SMS is done)
+- [x] Account hardening: login lockout and email-code password reset are built. Open: SMTP account on the server, optional SSO
 - [ ] Privacy review: user-facing privacy notice, provider DPA/terms, DPDP compliance
 - [ ] Load test concurrency against provider rate limits (STT 20 concurrent sockets, TTS 30/min on starter plan)
 - [ ] Accessibility review of the call screen (keyboard, screen reader live regions) and mobile device testing
+
+## Incoming-call push notifications (phone app)
+
+The server sends them through Expo's push service when someone calls a user (`PUSH_ENABLED`, default true). The app
+registers its token after sign-in. For Android to deliver them the build needs Firebase Cloud Messaging:
+
+1. Create a Firebase project and add an Android app with package `com.aicalltranslator.app`.
+2. Download `google-services.json` into `mobile/` and add `"googleServicesFile": "./google-services.json"` under `android` in `app.json`.
+3. Upload the FCM v1 service-account key to EAS (`npx eas-cli credentials`, Android, push notifications).
+4. Build a new APK. Until then the app still rings while it is open (polling).
