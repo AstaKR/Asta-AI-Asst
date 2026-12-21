@@ -39,6 +39,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="add-number" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="login" options={{ title: "Sign in" }} />
         <Stack.Screen name="server" options={{ title: "Server settings" }} />
         <Stack.Screen name="forwarding" options={{ title: "Translate my phone calls" }} />
