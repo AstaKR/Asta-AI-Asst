@@ -20,7 +20,7 @@ class LanguagePreference(models.Model):
 
 
 class PhoneNumber(models.Model):
-    """A mobile number (E.164) that routes phone calls to a user. Set by an administrator (Django admin); users cannot self-verify numbers any more."""
+    """A mobile number (E.164) that routes phone calls to a user. Saved by the user in Settings (not proven by SMS; first claim wins) or by an administrator in Django admin."""
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="phone")
     number = models.CharField(max_length=16, unique=True)

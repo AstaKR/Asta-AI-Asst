@@ -5,7 +5,7 @@ import { useAuth } from "../auth";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { Meter } from "../components/admin/Stats";
 import { ErrorBanner, Layout } from "../components/Layout";
-import type { MyPlan, UsageSummary } from "../types";
+import type { MyPlan, UsageSummary, User } from "../types";
 
 export function SettingsPage() {
   const { user, refresh } = useAuth();
@@ -50,6 +50,7 @@ export function SettingsPage() {
       <h1 className="page-title text-[clamp(2rem,4.5vw,2.8rem)]">Settings</h1>
       <PlanCard />
       <EmailCard />
+      <PhoneCard />
       <PasswordCard />
       <div className="card mt-6 space-y-6 p-6">
         {error && <ErrorBanner message={error} />}
@@ -238,6 +239,51 @@ function EmailCard() {
           </div>
         </div>
       )}
+    </section>
+  );
+}
+
+function PhoneCard() {
+  const { user, setUser } = useAuth();
+  const [number, setNumber] = useState(user?.phone_number ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function run(fn: () => Promise<User>, fallback: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await fn();
+      setUser(updated);
+      setNumber(updated.phone_number ?? "");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : fallback);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card mt-6 space-y-4 p-6">
+      <div>
+        <p className="eyebrow">Mobile number</p>
+        <p className="mt-1 text-sm text-muted">Save your mobile number so people can call you on Asta Talk by dialling it. Calls to it are free and ring this app. The first account to save a number keeps it.</p>
+      </div>
+      {error && <ErrorBanner message={error} />}
+      <label className="block">
+        <span className="label">Mobile number</span>
+        <input className="field" type="tel" autoComplete="tel" placeholder="98765 43210" value={number} maxLength={20} onChange={(e) => setNumber(e.target.value)} />
+      </label>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className="btn" disabled={busy || number.trim().length < 8} onClick={() => run(() => api.savePhone(number.trim()), "Could not save the number")}>
+          Save number
+        </button>
+        {user?.phone_number && (
+          <button type="button" className="btn-ghost" disabled={busy} onClick={() => run(() => api.removePhone(), "Could not remove the number")}>
+            Remove
+          </button>
+        )}
+      </div>
     </section>
   );
 }
