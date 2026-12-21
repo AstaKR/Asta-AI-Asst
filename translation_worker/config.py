@@ -57,6 +57,7 @@ class WorkerConfig:
     echo_guard_similarity: float
     phone_default_language: str
     phone_announcement: bool
+    noise_filter: str
     sarvam: SarvamConfig
 
 
@@ -76,6 +77,7 @@ def load_config() -> WorkerConfig:
         echo_guard_similarity=_float("ECHO_GUARD_SIMILARITY", 0.75),
         phone_default_language=os.environ.get("PHONE_DEFAULT_LANGUAGE", "hi-IN"),
         phone_announcement=_bool("PHONE_ANNOUNCEMENT", True),
+        noise_filter=os.environ.get("NOISE_FILTER", "off").strip().lower() or "off",
         sarvam=SarvamConfig(
             api_key=os.environ.get("SARVAM_API_KEY", "").strip(),
             stt_api=os.environ.get("SARVAM_STT_API", "realtime"),

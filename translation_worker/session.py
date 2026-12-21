@@ -20,6 +20,7 @@ from livekit import api, rtc
 from .config import PHONE_ANNOUNCEMENTS, WorkerConfig
 from .echo_guard import EchoGuard
 from .metrics import LatencyStats
+from .noise import build_noise_filter
 from .pipeline import Counters, DirectionSettings, TranslationDirection, UsageGate
 from .providers.base import AudioChunk, ProviderUsage, SpeechProvider
 from .routing import (
@@ -402,9 +403,20 @@ class CallSession:
             if route.listener == speaker:
                 direction.interrupt()
 
+    def _open_audio_stream(self, track: rtc.RemoteAudioTrack, rate: int) -> rtc.AudioStream:
+        """The speaker's microphone as 16 kHz mono frames, through the noise filter when one is configured."""
+        options = dict(track=track, sample_rate=rate, num_channels=1, frame_size_ms=FRAME_MS)
+        processor = build_noise_filter(self.cfg.noise_filter)
+        if processor is not None:
+            try:
+                return rtc.AudioStream.from_track(**options, noise_cancellation=processor)
+            except Exception as exc:  # e.g. not enabled for this LiveKit project: the call still works unfiltered
+                log.warning("noise filter could not start (%s): continuing without it", exc.__class__.__name__)
+        return rtc.AudioStream.from_track(**options)
+
     async def _frames(self, track: rtc.RemoteAudioTrack, speaker: str = ""):
         rate = self.provider.stt_sample_rate
-        stream = rtc.AudioStream.from_track(track=track, sample_rate=rate, num_channels=1, frame_size_ms=FRAME_MS)
+        stream = self._open_audio_stream(track, rate)
         # One reader per speaker feeds the recording, even if several directions read the same microphone.
         tap = object()
         if speaker and self._mic_taps.get(speaker) is None:
