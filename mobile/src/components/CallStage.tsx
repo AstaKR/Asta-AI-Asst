@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Animated, Easing, Text, View } from "react-native";
 
 import { NATIVE_NAMES, languageName } from "../lib/languages";
@@ -9,7 +9,7 @@ const BARS = 9;
 
 /** Nine bars: still when quiet, dancing while someone speaks or a translation plays. */
 function Wave({ live }: { live: boolean }) {
-  const values = useRef(Array.from({ length: BARS }, () => new Animated.Value(0.3))).current;
+  const [values] = useState(() => Array.from({ length: BARS }, () => new Animated.Value(0.3)));
   useEffect(() => {
     if (!live) {
       values.forEach((v) => v.setValue(0.3));
