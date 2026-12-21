@@ -442,16 +442,16 @@ class SarvamProvider(SpeechProvider):
             yield chunk
 
     async def _tts_rest_one(self, sentence: str, language: str, voice: str) -> AudioChunk:
-        data = await self._post(
-            "/text-to-speech",
-            {
-                "text": sentence,
-                "language_code": language,
-                "speaker": voice,
-                "model": self.cfg.tts_model,
-                "speech_sample_rate": self.cfg.tts_sample_rate,
-            },
-        )
+        payload = {
+            "text": sentence,
+            "language_code": language,
+            "speaker": voice,
+            "model": self.cfg.tts_model,
+            "speech_sample_rate": self.cfg.tts_sample_rate,
+        }
+        if self.cfg.tts_pace != 1.0:
+            payload["pace"] = self.cfg.tts_pace
+        data = await self._post("/text-to-speech", payload)
         self.usage.tts_chars += len(sentence)
         pcm_all, rate = bytearray(), self.cfg.tts_sample_rate
         for b64 in data.get("audios") or []:
@@ -499,14 +499,17 @@ class SarvamProvider(SpeechProvider):
 
         async def pump():
             try:
-                await ws.send(json.dumps({"type": "config", "data": {
+                config = {
                     "language_code": language,
                     "speaker": voice,
                     "speech_sample_rate": str(self.cfg.tts_sample_rate),
                     "output_audio_codec": "mp3",
                     "min_buffer_size": 30,
                     "max_chunk_length": 150,
-                }}))
+                }
+                if self.cfg.tts_pace != 1.0:
+                    config["pace"] = self.cfg.tts_pace
+                await ws.send(json.dumps({"type": "config", "data": config}))
                 await ws.send(json.dumps({"type": "text", "data": {"text": text}}))
                 await ws.send(json.dumps({"type": "flush"}))
                 self.usage.tts_chars += len(text)

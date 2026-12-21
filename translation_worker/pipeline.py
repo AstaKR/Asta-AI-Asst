@@ -101,6 +101,17 @@ class _Utterance:
 
 
 @dataclass
+class _Prepared:
+    translated: str
+    chunks: list[AudioChunk] | None = None  # audio fetched ahead of time; None = fetch while playing
+
+
+async def _replay(chunks: list[AudioChunk]) -> AsyncIterator[AudioChunk]:
+    for chunk in chunks:
+        yield chunk
+
+
+@dataclass
 class _State:
     speech_end_at: dict[str, float] = field(default_factory=dict)
     barged_in: set[str] = field(default_factory=set)
@@ -151,8 +162,12 @@ class TranslationDirection:
         self._queue: asyncio.Queue[_Utterance] = asyncio.Queue()
         self._stt: STTStream | None = None
         self._events_task: asyncio.Task | None = None
-        self._current: asyncio.Task | None = None
+        self._current: asyncio.Task | None = None  # the sentence being played now
+        self._preparing: asyncio.Task | None = None  # the sentence being translated / voiced
         self._proc_task: asyncio.Task | None = None
+        self._play_task: asyncio.Task | None = None
+        # Sentences that are translated and voiced, waiting for the one before them to finish playing.
+        self._ready: asyncio.Queue[tuple[_Utterance, _Prepared]] = asyncio.Queue(maxsize=1)
         self._closing = False
         self._fatal: ProviderError | None = None
         self._failures = 0
@@ -170,8 +185,12 @@ class TranslationDirection:
     async def run(self, frames: AsyncIterator[bytes]) -> None:
         """Consumes mono PCM16 frames at provider.stt_sample_rate until the track ends or the direction stops."""
         self._proc_task = asyncio.create_task(self._process_loop(), name=f"process {self.label}")
+        self._play_task = asyncio.create_task(self._play_loop(), name=f"play {self.label}")
         try:
             await self._status("idle")
+            # Connect to speech recognition now, so the first sentence does not wait for the handshake.
+            if self._stt is None and not self.stopped_reason:
+                await self._open_stt()
             async for pcm in frames:
                 if self.stopped_reason:
                     break
@@ -181,17 +200,19 @@ class TranslationDirection:
 
     def interrupt(self) -> None:
         """Barge-in: stop the translation currently playing to this direction's listener."""
-        if self._current is not None and not self._current.done():
+        target = self._current if self._current is not None and not self._current.done() else self._preparing
+        if target is not None and not target.done():
             self.counters.interruptions += 1
-            self._current.cancel()
+            target.cancel()
         self.output.clear()
 
     async def close(self) -> None:
         self._closing = True
-        for task in (self._current, self._proc_task, self._events_task):
+        stages = (self._current, self._preparing, self._proc_task, self._play_task, self._events_task)
+        for task in stages:
             if task is not None and not task.done():
                 task.cancel()
-        for task in (self._current, self._proc_task, self._events_task):
+        for task in stages:
             if task is not None:
                 with contextlib.suppress(BaseException):
                     await task
@@ -332,9 +353,32 @@ class TranslationDirection:
     # ---------- translate + speak ----------
 
     async def _process_loop(self) -> None:
+        """Stage 1: translate (and, while an earlier sentence is still playing, voice) the next sentence."""
         while True:
             utt = await self._queue.get()
-            self._current = asyncio.create_task(self._process(utt), name=f"utterance {utt.id}")
+            busy = (self._current is not None and not self._current.done()) or not self._ready.empty()
+            self._preparing = asyncio.create_task(self._prepare(utt, prefetch=busy), name=f"prepare {utt.id}")
+            try:
+                prepared = await self._preparing
+            except asyncio.CancelledError:
+                if self._closing:
+                    raise
+                await self._status("interrupted")
+                continue
+            except ProviderError as exc:
+                if not await self._handle_provider_error(exc):
+                    return
+                continue
+            finally:
+                self._preparing = None
+            if prepared is not None:
+                await self._ready.put((utt, prepared))
+
+    async def _play_loop(self) -> None:
+        """Stage 2: play translated sentences one after another, in order."""
+        while True:
+            utt, prepared = await self._ready.get()
+            self._current = asyncio.create_task(self._play(utt, prepared), name=f"utterance {utt.id}")
             try:
                 await self._current
             except asyncio.CancelledError:
@@ -342,29 +386,37 @@ class TranslationDirection:
                     raise
                 await self._status("interrupted")
             except ProviderError as exc:
-                if exc.retryable:
-                    log.warning("utterance failed on %s: %s", self.label, exc.__class__.__name__)
-                    await self._status("error", message="Translation failed for one sentence; continuing")
-                else:
-                    await self._fail(exc)
+                if not await self._handle_provider_error(exc):
                     return
             finally:
                 self._current = None
 
-    async def _process(self, utt: _Utterance) -> None:
+    async def _handle_provider_error(self, exc: ProviderError) -> bool:
+        """False when the error is fatal and the stage must end."""
+        if exc.retryable:
+            log.warning("utterance failed on %s: %s", self.label, exc.__class__.__name__)
+            await self._status("error", message="Translation failed for one sentence; continuing")
+            return True
+        await self._fail(exc)
+        return False
+
+    async def _prepare(self, utt: _Utterance, *, prefetch: bool) -> _Prepared | None:
+        """Translates; with `prefetch` (another sentence is playing) also fetches the audio so it is ready to go."""
         if not self.usage_gate.allowed:
             await self._stop(self.usage_gate.reason, state="limit")
-            return
+            return None
         t = utt.timing
         if utt.language == AUTO:
             await self._status("error", message="Could not detect the caller's language for one sentence")
-            return
+            return None
         if utt.language == self.route.target_language:
             # Detected speech is already in the listener's language: no translation or synthesis needed.
             await self._subtitle("translation", utt.id, utt.text, utt.language, original=utt.text)
-            await self._status("idle")
-            return
-        await self._status("translating")
+            if not prefetch:
+                await self._status("idle")
+            return None
+        if not prefetch:  # while another sentence plays, its "speaking" state stays on screen
+            await self._status("translating")
         t.translate_started_at = self.clock()
         try:
             translated = await asyncio.wait_for(
@@ -376,19 +428,23 @@ class TranslationDirection:
         t.translate_done_at = self.clock()
         translated = translated.strip()
         if not translated:
-            return
+            return None
         await self._subtitle("translation", utt.id, translated, self.route.target_language, original=utt.text)
         self._report(utt, translated)
         if not self.route.speak:
-            await self._status("idle")
-            return  # subtitles only: no paid speech synthesis
+            if not prefetch:
+                await self._status("idle")
+            return None  # subtitles only: no paid speech synthesis
         if not self.usage_gate.allowed:
             await self._stop(self.usage_gate.reason, state="limit")
-            return
-        await self._status("speaking")
-        self.echo_guard.record_played(self.route.listener, translated)
+            return None
+        if not prefetch:
+            return _Prepared(translated)  # nothing is playing: stream the audio as it arrives
         t.tts_started_at = self.clock()
-        stream = self.provider.synthesize(translated, self.route.target_language, self.route.voice or None)
+        return _Prepared(translated, [chunk async for chunk in self._synthesize(translated)])
+
+    async def _synthesize(self, text: str) -> AsyncIterator[AudioChunk]:
+        stream = self.provider.synthesize(text, self.route.target_language, self.route.voice or None)
         try:
             while True:
                 try:
@@ -397,19 +453,39 @@ class TranslationDirection:
                     break
                 except asyncio.TimeoutError:
                     raise ProviderTimeoutError("speech synthesis stalled") from None
+                yield chunk
+        finally:
+            with contextlib.suppress(BaseException):
+                await stream.aclose()
+
+    async def _play(self, utt: _Utterance, prepared: _Prepared) -> None:
+        t = utt.timing
+        if not self.usage_gate.allowed:
+            await self._stop(self.usage_gate.reason, state="limit")
+            return
+        await self._status("speaking")
+        self.echo_guard.record_played(self.route.listener, prepared.translated)
+        if prepared.chunks is None:
+            t.tts_started_at = self.clock()
+            audio = self._synthesize(prepared.translated)
+        else:
+            audio = _replay(prepared.chunks)
+        try:
+            async for chunk in audio:
                 if t.first_audio_at is None:
                     t.first_audio_at = self.clock()
                 await self.output.push(chunk)
                 t.last_audio_at = self.clock()
         finally:
             with contextlib.suppress(BaseException):
-                await stream.aclose()
+                await audio.aclose()
         result = t.record(self.stats, self.label)
         await self.notifier.send(
             {"type": "metrics", "utterance_id": utt.id, "speaker": self.route.speaker, **{k: round(v) for k, v in result.items()}},
             self.participants,
         )
-        await self._status("idle")
+        if self._ready.empty() and self._preparing is None:
+            await self._status("idle")
 
     # ---------- notifications & stopping ----------
 
