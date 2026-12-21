@@ -91,8 +91,8 @@ export const api = {
   config: () => request<AppConfig>("/languages/"),
   login: (username: string, password: string) =>
     request<User & { token: string }>("/auth/login/", "POST", { username, password, want_token: true }),
-  register: (username: string, password: string, email: string, display_name?: string) =>
-    request<User & { token: string }>("/auth/register/", "POST", { username, password, email, display_name, want_token: true }),
+  register: (username: string, password: string, email: string, display_name: string | undefined, phone: string) =>
+    request<User & { token: string }>("/auth/register/", "POST", { username, password, email, display_name, phone, want_token: true }),
   me: () => request<User>("/auth/me/"),
   logout: () => request<void>("/auth/logout/", "POST"),
   /** Mails a code to the account's email (or to `email`, which is saved on the account first). */

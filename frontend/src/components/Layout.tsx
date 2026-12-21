@@ -226,6 +226,11 @@ export function Layout({ children, wide = false }: { children: ReactNode; wide?:
           <Brand />
           <ThemeToggle />
         </header>
+        {!user.phone_number && location.pathname !== "/settings" && (
+          <Link to="/settings" className="block border-b-2 border-edge bg-brand-soft px-4 py-2 text-center text-sm font-medium text-ink">
+            Add your mobile number so friends can call you. Tap to add it.
+          </Link>
+        )}
         <main ref={main} className={`mx-auto w-full flex-1 px-4 pt-6 pb-28 sm:px-8 sm:pt-10 lg:pb-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
           {children}
         </main>

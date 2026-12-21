@@ -1,6 +1,6 @@
 import { Redirect, router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, api, phoneApi, type LanguageSelection } from "../../api";
 import { useAuth } from "../../auth";
@@ -69,6 +69,11 @@ export default function Home() {
         <Text style={{ fontSize: 32, fontFamily: fonts.displayBlack, color: colors.ink, lineHeight: 38 }}>Hello{name ? `, ${name.split(" ")[0]}` : ""}.</Text>
         <Muted style={{ marginBottom: 16 }}>Talk to anyone in Tamil, Hindi or English — translated live.</Muted>
         {error ? <Banner tone="danger">{error}</Banner> : null}
+        {!user.phone_number ? (
+          <Pressable onPress={() => router.push("/settings")}>
+            <Banner tone="info">Add your mobile number so friends can call you. Tap to add it.</Banner>
+          </Pressable>
+        ) : null}
         <IncomingCalls phoneEnabled={phoneEnabled} />
 
         <Card>

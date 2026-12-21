@@ -30,11 +30,15 @@ def last_code() -> str:
     return re.search(r"\n\s+(\d{4,8})\n", django_mail.outbox[-1].body).group(1)
 
 
+def _phone(username: str) -> str:
+    return "9" + str(abs(hash(username)) % 10**9).zfill(9)
+
+
 def register(username="asha", email=EMAIL, want_token=True):
     client = APIClient()
     res = client.post(
         "/api/auth/register/",
-        {"username": username, "password": PASSWORD, "email": email, "display_name": "Asha", "want_token": want_token},
+        {"username": username, "password": PASSWORD, "email": email, "display_name": "Asha", "want_token": want_token, "phone": _phone(username)},
         format="json",
     )
     assert res.status_code == 201, res.content

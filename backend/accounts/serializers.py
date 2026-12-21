@@ -1,10 +1,12 @@
 import re
 
 from django.contrib.auth import get_user_model, password_validation
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from . import mail
-from .models import LanguagePreference, get_preference
+from .models import LanguagePreference, PhoneNumber, get_preference
 from .validators import validate_language, validate_voice
 
 User = get_user_model()
@@ -16,9 +18,21 @@ class RegisterSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, max_length=128)
     email = serializers.EmailField(max_length=254)
     display_name = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=20)
 
     def validate_email(self, value):
         return mail.normalize_email(value)
+
+    def validate_phone(self, value):
+        from telephony import numbers
+
+        try:
+            number = numbers.normalize(value)
+        except numbers.InvalidNumber as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+        if PhoneNumber.objects.filter(number=number).exists():
+            raise serializers.ValidationError("That number is already saved on another account.")
+        return number
 
     def validate_username(self, value):
         if not USERNAME_RE.match(value):
@@ -34,8 +48,10 @@ class RegisterSerializer(serializers.Serializer):
             raise serializers.ValidationError({"password": list(getattr(exc, "messages", [str(exc)]))})
         return attrs
 
+    @transaction.atomic
     def create(self, validated):
         user = User.objects.create_user(username=validated["username"], password=validated["password"], email=validated["email"])
+        PhoneNumber.objects.create(user=user, number=validated["phone"], verified_at=timezone.now())
         pref = get_preference(user)
         pref.display_name = validated.get("display_name") or user.username
         pref.save()

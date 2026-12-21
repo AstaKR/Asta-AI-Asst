@@ -15,6 +15,7 @@ export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sentTo, setSentTo] = useState("");
@@ -48,7 +49,7 @@ export default function Login() {
       const { token, ...user } =
         mode === "login"
           ? await api.login(username.trim(), password)
-          : await api.register(username.trim(), password, email.trim(), name.trim() || undefined);
+          : await api.register(username.trim(), password, email.trim(), name.trim() || undefined, phone.trim());
       await signIn(token, user);
       // New accounts land on Settings so they can confirm their email (needed to reset a forgotten password).
       router.replace(mode === "register" ? "/settings" : "/home");
@@ -124,6 +125,7 @@ export default function Login() {
               {!isLogin ? (
                 <Field label="Email" placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" value={email} onChangeText={setEmail} maxLength={254} />
               ) : null}
+              {!isLogin ? <Field label="Mobile number (so friends can call you)" keyboardType="phone-pad" autoComplete="tel" placeholder="98765 43210" value={phone} onChangeText={setPhone} maxLength={20} /> : null}
               {!isLogin ? <Field label="Name shown on calls" value={name} onChangeText={setName} maxLength={60} /> : null}
               <Field
                 label="Password"
@@ -139,7 +141,7 @@ export default function Login() {
                 label={isLogin ? "Sign in" : "Create account"}
                 onPress={submit}
                 busy={busy}
-                disabled={username.trim().length < 3 || password.length < (isLogin ? 1 : 8) || (!isLogin && !email.includes("@"))}
+                disabled={username.trim().length < 3 || password.length < (isLogin ? 1 : 8) || (!isLogin && (!email.includes("@") || phone.trim().length < 8))}
               />
               {isLogin ? (
                 <Pressable onPress={() => go("reset")} style={{ marginTop: 14 }}>
