@@ -124,6 +124,37 @@ function EmailCard() {
   );
 }
 
+function PhoneCard() {
+  const { user, refresh } = useAuth();
+  const [number, setNumber] = useState(user?.phone_number ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function run(fn: () => Promise<unknown>, fallback: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : fallback);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <Text style={styles.label}>Mobile number</Text>
+      <Muted style={{ marginBottom: 8 }}>Save your number so people can call you on Asta Talk by dialling it. The first account to save a number keeps it.</Muted>
+      {error ? <Banner tone="danger">{error}</Banner> : null}
+      <Field label="Mobile number" keyboardType="phone-pad" autoComplete="tel" value={number} onChangeText={setNumber} maxLength={20} placeholder="98765 43210" />
+      <Button label="Save number" busy={busy} disabled={number.trim().length < 8} onPress={() => run(() => api.savePhone(number.trim()), "Could not save the number")} />
+      {user?.phone_number ? <Button label="Remove" variant="secondary" onPress={() => run(() => api.removePhone(), "Could not remove the number")} style={{ marginTop: 10 }} /> : null}
+    </Card>
+  );
+}
+
 export default function Settings() {
   const { user, refresh, signOut } = useAuth();
   const prefs = user!.preferences;
@@ -153,6 +184,7 @@ export default function Settings() {
       <ScrollView>
         <PlanCard />
         <EmailCard />
+        <PhoneCard />
         <PasswordCard />
         {msg ? <Banner tone="info">{msg}</Banner> : null}
         <Card>

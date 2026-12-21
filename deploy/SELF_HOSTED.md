@@ -34,7 +34,7 @@ With LiveKit Cloud, phones send call audio to LiveKit, not to this server. The s
 
 You need:
 * **A public IP** on the server (static is best), or your router forwarding ports 80 and 443 to it.
-* **One DNS name** pointing to that IP, e.g. `call.levelupsystems.in`.
+* **One DNS name** pointing to that IP, e.g. `astatalk.live`.
 * **LiveKit Cloud API key:** cloud.livekit.io → project "Asta AI" → Settings → API keys → create a key. Note the
   project URL (`wss://….livekit.cloud`), the API key and the API secret. Never paste the secret anywhere but `.env`.
 * **Sarvam API key** (dashboard.sarvam.ai) and **Anthropic API key** (console.anthropic.com).
@@ -86,7 +86,7 @@ A script creates `.env` from `deploy/production.env.example`, fills every secret
 your domain:
 
 ```bash
-bash deploy/make-env.sh call.levelupsystems.in
+bash deploy/make-env.sh astatalk.live
 nano .env
 ```
 
@@ -117,10 +117,10 @@ asta exec backend python manage.py createsuperuser                      # Django
 asta exec backend python manage.py grant_admin --username YOUR_USERNAME   # after registering in the web app
 ```
 
-Open `https://call.levelupsystems.in`, register an account, run `grant_admin` for it, and refresh. Check:
+Open `https://astatalk.live`, register an account, run `grant_admin` for it, and refresh. Check:
 
 ```bash
-curl https://call.levelupsystems.in/api/health/
+curl https://astatalk.live/api/health/
 asta logs -f worker          # should show "registered worker"
 ```
 
@@ -158,7 +158,7 @@ asta up -d --build
 
 ## 12. Mobile app
 
-Set `EXPO_PUBLIC_API_URL=https://call.levelupsystems.in` in `mobile/eas.json` (production profile) and build a new
+Set `EXPO_PUBLIC_API_URL=https://astatalk.live` in `mobile/eas.json` (production profile) and build a new
 APK (see `mobile/README.md`).
 
 ## Troubleshooting
@@ -182,7 +182,7 @@ Only if you prefer not to use LiveKit Cloud. It needs a static public IP, a seco
 (7881/tcp, 50000–60000/udp; for phone calls 5060 and 10000–20000/udp, restricted to the provider's IPs).
 
 ```bash
-bash deploy/make-env.sh call.levelupsystems.in livekit.levelupsystems.in   # sets the self-hosted values
+bash deploy/make-env.sh astatalk.live livekit.astatalk.live   # sets the self-hosted values
 sudo ufw allow 7881/tcp && sudo ufw allow 50000:60000/udp
 docker compose -f deploy/docker-compose.livekit.yml --env-file .env up -d
 asta up -d --build

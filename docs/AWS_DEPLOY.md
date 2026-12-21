@@ -125,7 +125,9 @@ After editing `.env`, use `dcomp up -d --force-recreate worker backend`. A plain
 ## 8. Backups and safety
 
 - Take an EBS snapshot (EC2 → Volumes → Create snapshot) before each update, or schedule them with Data Lifecycle Manager.
-- Database copy: `dcomp exec db pg_dump -U translator translator > backup-$(date +%F).sql`, then copy it off the server. Never delete the `pgdata` volume.
+- Database copy: `bash deploy/backup.sh` saves a compressed dump in `~/backups` and keeps the last 14. Run it nightly: `crontab -e`, then add `30 2 * * * cd ~/ai-call-translator && bash deploy/backup.sh >> ~/backup.log 2>&1`. Copy `~/backups` off the server now and then (a snapshot of the volume also counts). Never delete the `pgdata` volume.
+- Restore a dump: `gunzip -c ~/backups/asta-DATE.sql.gz | dcomp exec -T db psql -U translator translator`.
+- Uptime: add `*/5 * * * * cd ~/ai-call-translator && bash deploy/uptime-check.sh https://astatalk.live >> ~/uptime.log 2>&1` to the same crontab. It restarts the stack when the health URL stops answering. For an alert by email or phone, also add a free monitor on uptimerobot.com for `https://astatalk.live/api/health/`.
 - Stop all AI spending at once: set `TRANSLATION_ENABLED=false` in `.env`, then `dcomp up -d --force-recreate worker backend`.
 - To stop billing, terminate the instance, release the Elastic IP and delete snapshots you no longer need.
 
