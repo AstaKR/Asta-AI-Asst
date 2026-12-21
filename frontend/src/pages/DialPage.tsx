@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError, api, contactsApi, directApi, phoneApi, type LanguageSelection } from "../api";
 import { useAuth } from "../auth";
@@ -8,7 +8,7 @@ import { ContactForm, type ContactDraft } from "../components/dial/ContactForm";
 import { ImportContacts } from "../components/dial/ImportContacts";
 import { Keypad } from "../components/dial/Keypad";
 import { LanguageKnob } from "../components/dial/LanguageKnob";
-import { CameraIcon, ClockIcon, KeypadIcon, PencilIcon, PhoneIcon, SearchIcon, StarIcon, SwapIcon, UserPlusIcon, UsersIcon } from "../components/Icons";
+import { ArrowIcon, CameraIcon, ClockIcon, KeypadIcon, PencilIcon, PhoneIcon, SearchIcon, StarIcon, SwapIcon, UserPlusIcon, UsersIcon } from "../components/Icons";
 import { ErrorBanner, Layout, PageHeader } from "../components/Layout";
 import { setSound, soundOn } from "../lib/dtmf";
 import { NATIVE_NAMES } from "../lib/languages";
@@ -527,7 +527,16 @@ export function DialPage() {
 
   return (
     <Layout>
-      <PageHeader eyebrow="Calls" title="Dial" description="Call anyone on Asta Talk by name, username or mobile number, free, and you each hear the other in your own language. Or switch to Normal phone to ring any Indian mobile or landline when a phone line is connected." />
+      <PageHeader
+        eyebrow="Calls"
+        title="Dial"
+        description="Call anyone on Asta Talk by name, username or mobile number, free, and you each hear the other in your own language. Or switch to Normal phone to ring any Indian mobile or landline when a phone line is connected."
+        actions={
+          <Link to="/how-it-works" className="sticker hover:-translate-y-0.5 transition">
+            How it works <ArrowIcon width={14} height={14} aria-hidden="true" />
+          </Link>
+        }
+      />
       {error && (
         <div className="mb-4">
           <ErrorBanner message={error} onDismiss={() => setError("")} />

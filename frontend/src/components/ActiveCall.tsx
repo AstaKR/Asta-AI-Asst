@@ -26,6 +26,7 @@ import { CameraIcon, CameraOffIcon, CopyIcon, MicIcon, MicOffIcon, PhoneIcon, Ph
 import { LanguagePicker } from "./LanguagePicker";
 import { Brand, ErrorBanner } from "./Layout";
 import { Subtitles } from "./Subtitles";
+import { LivePipeline } from "./call/LivePipeline";
 
 /** Round, chunky call-control button. */
 const ROUND = "btn !h-14 !w-14 !rounded-full !p-0 !border-edge shadow-[3px_3px_0_var(--color-shadow)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none";
@@ -332,13 +333,9 @@ export function ActiveCall({ code, session, mediaError, onClearError }: Props) {
               <div className="card space-y-1.5 p-4 text-sm">
                 <Direction from={mySpoken} to={otherListen} label={`You → ${otherName}`} />
                 <Direction from={otherSpoken} to={myListen} label={`${otherName} → You`} />
-                {state.lastMetrics?.end_to_audio_ms !== undefined && (
-                  <p className="pt-1 text-xs text-muted">
-                    Last translation delay: {(state.lastMetrics.end_to_audio_ms / 1000).toFixed(1)} s after the sentence ended
-                  </p>
-                )}
               </div>
             )}
+            {other && <LivePipeline states={[state.activity[myIdentity], state.activity[other.identity]]} metrics={state.lastMetrics} />}
           </div>
           {showSubtitles ? (
             <Subtitles state={state} myIdentity={myIdentity} nameOf={nameOf} partialEnabled />

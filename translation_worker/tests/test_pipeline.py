@@ -266,7 +266,7 @@ async def test_silence_is_not_sent_to_stt():
             yield silent_frame()
 
     await asyncio.wait_for(direction.run(only_silence()), 2)
-    assert provider.streams == []  # no stream opened, nothing billed
+    assert all(stream.pushed == b"" for stream in provider.streams)  # a warm connection, but no audio sent
     assert provider.usage.stt_seconds == 0
 
 
@@ -383,3 +383,69 @@ async def test_segment_reporter_posts_and_requires_secret():
     silent.submit({"utterance_id": "u"})
     assert silent._task is None  # nothing is sent without the shared secret
     await silent.aclose()
+
+
+@pytest.mark.asyncio
+async def test_stt_stream_is_opened_before_the_first_word_is_heard():
+    direction, provider, output, notifier = make()
+    stop = asyncio.Event()
+    stop.set()  # no audio at all
+    task = asyncio.create_task(direction.run(frames_until(stop, loud=0)))
+    await asyncio.wait_for(provider.stream_opened.wait(), 2)  # ready (and warm) before anyone speaks
+    assert provider.streams[0].pushed == b""
+    await asyncio.wait_for(task, 2)
+
+
+@pytest.mark.asyncio
+async def test_next_sentence_is_translated_and_voiced_while_the_previous_one_plays():
+    provider = FakeProvider(translate_delay=0.05, tts_chunks=4)
+    direction, provider, output, notifier = make(
+        provider=provider, settings=DirectionSettings(max_pending=3, request_timeout_s=1, tts_chunk_timeout_s=1)
+    )
+    output.push_delay = 0.1  # playing a sentence takes ~0.4 s
+    stop, task = await start(direction, provider)
+    say(provider.streams[0], "first sentence", utt="1")
+    await wait_for(lambda: len(output.chunks) >= 1)  # first sentence is now playing
+    say(provider.streams[0], "second sentence", utt="2")
+    # The second sentence is already translated and synthesised although the first is still playing.
+    await wait_for(lambda: any(s[0] == "[hi-IN] second sentence" for s in provider.syntheses), timeout=0.35)
+    assert len(output.chunks) < 4
+    await wait_for(lambda: len(output.chunks) == 8, timeout=3)
+    texts = [c.pcm[:6] for c in output.chunks]
+    assert texts[:4] == [b"hi-IN:"] * 4 and len(texts) == 8  # both sentences played, in order
+    await finish(stop, task)
+
+
+@pytest.mark.asyncio
+async def test_barge_in_while_a_sentence_is_only_being_translated_cancels_it():
+    provider = FakeProvider(translate_delay=0.5)
+    direction, provider, output, notifier = make(
+        provider=provider, settings=DirectionSettings(max_pending=3, request_timeout_s=2, tts_chunk_timeout_s=2)
+    )
+    stop, task = await start(direction, provider)
+    say(provider.streams[0], "first sentence", utt="1")
+    await wait_for(lambda: notifier.of("status", state="translating"))
+    direction.interrupt()
+    await wait_for(lambda: notifier.of("status", state="interrupted"))
+    await asyncio.sleep(0.7)
+    assert provider.syntheses == []
+    await finish(stop, task)
+
+
+@pytest.mark.asyncio
+async def test_barge_in_during_playback_keeps_the_next_sentence_as_before():
+    provider = FakeProvider(tts_chunks=50)
+    direction, provider, output, notifier = make(
+        provider=provider, settings=DirectionSettings(max_pending=3, request_timeout_s=1, tts_chunk_timeout_s=1)
+    )
+    output.push_delay = 0.01
+    stop, task = await start(direction, provider)
+    say(provider.streams[0], "first sentence", utt="1")
+    await wait_for(lambda: len(output.chunks) >= 2)
+    say(provider.streams[0], "second sentence", utt="2")
+    await wait_for(lambda: any(s[0] == "[hi-IN] second sentence" for s in provider.syntheses))
+    direction.interrupt()  # cuts the first sentence only
+    await wait_for(lambda: notifier.of("status", state="interrupted"))
+    played = len(output.chunks)
+    await wait_for(lambda: len(output.chunks) > played + 5)  # the second sentence still plays afterwards
+    await finish(stop, task)

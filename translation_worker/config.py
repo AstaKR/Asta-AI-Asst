@@ -23,6 +23,14 @@ def _float(name: str, default: float) -> float:
     return float(os.environ.get(name, default))
 
 
+def _pace(name: str) -> float:
+    """Speaking speed, kept in the range the voice model accepts; a bad value means normal speed."""
+    try:
+        return min(2.0, max(0.5, float(os.environ.get(name, 1.0))))
+    except ValueError:
+        return 1.0
+
+
 @dataclass(frozen=True)
 class SarvamConfig:
     api_key: str
@@ -35,6 +43,7 @@ class SarvamConfig:
     tts_model: str = "bulbul:v3"
     tts_mode: str = "rest"  # rest | stream
     tts_sample_rate: int = 24000
+    tts_pace: float = 1.0  # 1.0 = normal; a little higher shortens every translated sentence
     default_speaker: str = "shubh"
     timeout: float = 10.0
     base_url: str = "https://api.sarvam.ai"
@@ -89,6 +98,7 @@ def load_config() -> WorkerConfig:
             tts_model=os.environ.get("SARVAM_TTS_MODEL", "bulbul:v3"),
             tts_mode=os.environ.get("SARVAM_TTS_MODE", "rest"),
             tts_sample_rate=_int("SARVAM_TTS_SAMPLE_RATE", 24000),
+            tts_pace=_pace("SARVAM_TTS_PACE"),
             default_speaker=os.environ.get("SARVAM_DEFAULT_SPEAKER", "shubh"),
             timeout=_float("PROVIDER_TIMEOUT_SECONDS", 10),
         ),

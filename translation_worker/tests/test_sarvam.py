@@ -360,3 +360,22 @@ async def test_stream_tts_error_before_any_audio_falls_back_to_rest():
     chunks = [c async for c in provider.synthesize("नमस्ते।", "hi-IN", None)]
     assert chunks and chunks[0].pcm
     assert [r.url.path for r in seen] == ["/text-to-speech"]
+
+
+@pytest.mark.asyncio
+async def test_tts_pace_is_sent_only_when_changed():
+    provider, seen = provider_with(lambda r: httpx.Response(200, json={"audios": [wav_b64()]}))
+    [c async for c in provider.synthesize("नमस्ते।", "hi-IN", None)]
+    assert "pace" not in json.loads(seen[0].content)
+    fast, seen_fast = provider_with(lambda r: httpx.Response(200, json={"audios": [wav_b64()]}), tts_pace=1.2)
+    [c async for c in fast.synthesize("नमस्ते।", "hi-IN", None)]
+    assert json.loads(seen_fast[0].content)["pace"] == 1.2
+
+
+def test_tts_pace_from_env_is_kept_in_a_safe_range(monkeypatch):
+    monkeypatch.setenv("SARVAM_TTS_PACE", "9")
+    assert load_config().sarvam.tts_pace == 2.0
+    monkeypatch.setenv("SARVAM_TTS_PACE", "0.1")
+    assert load_config().sarvam.tts_pace == 0.5
+    monkeypatch.setenv("SARVAM_TTS_PACE", "not-a-number")
+    assert load_config().sarvam.tts_pace == 1.0

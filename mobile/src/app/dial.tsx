@@ -498,6 +498,12 @@ export default function DialScreen() {
     <Screen>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>
         <IncomingCalls phoneEnabled={false} />
+        <Pressable onPress={() => router.push("/how-it-works" as never)} accessibilityRole="link" accessibilityLabel="How it works" style={{ alignSelf: "flex-end", marginBottom: 10 }}>
+          <Sticker bg={colors.surface} radius={999} offset={2} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 5 }}>
+            <Icon name="help-circle-outline" size={16} />
+            <Text style={{ fontSize: 12, fontFamily: fonts.sansBold, color: colors.ink }}>How it works</Text>
+          </Sticker>
+        </Pressable>
         <View style={{ flexDirection: "row", gap: 10, marginBottom: 16 }} accessibilityRole="tablist">
           {TABS.map((t) => {
             const on = tab === t.key;

@@ -17,6 +17,7 @@ import { PermissionsAndroid, Platform, ScrollView, Share, Text, View } from "rea
 
 import { ApiError, api, isMemberView, phoneApi, recordingApi } from "../../api";
 import { useAuth } from "../../auth";
+import { LivePipeline } from "../../components/LivePipeline";
 import { Banner, Button, Card, Chip, Muted, Screen, colors, styles } from "../../components/ui";
 import { effectiveLanguage, micAllowedIdentities, needsTranslation, originalVolume } from "../../lib/audioPolicy";
 import { NATIVE_NAMES, languageName } from "../../lib/languages";
@@ -397,17 +398,17 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
           <Button label="Share invite code" variant="secondary" onPress={() => Share.share({ message: `Join my translated call with code ${code}` })} />
         </Card>
       ) : (
-        <Card>
-          <Text style={styles.label}>{otherName}</Text>
-          <Muted>
-            You {NATIVE_NAMES[mySpoken ?? ""] ?? languageName(mySpoken)} → {NATIVE_NAMES[otherListen ?? ""] ?? "auto"} ·{" "}
-            {otherName} {otherSpoken ? NATIVE_NAMES[otherSpoken] ?? otherSpoken : "detecting…"} → {NATIVE_NAMES[myListen ?? ""] ?? myListen}
-          </Muted>
-          <Muted style={{ marginTop: 4 }}>
-            {state.activity[other.identity] ? ACTIVITY[state.activity[other.identity]] ?? "" : ""}
-            {state.lastMetrics?.end_to_audio_ms !== undefined ? `  Last delay ${(state.lastMetrics.end_to_audio_ms / 1000).toFixed(1)} s` : ""}
-          </Muted>
-        </Card>
+        <>
+          <Card>
+            <Text style={styles.label}>{otherName}</Text>
+            <Muted>
+              You {NATIVE_NAMES[mySpoken ?? ""] ?? languageName(mySpoken)} → {NATIVE_NAMES[otherListen ?? ""] ?? "auto"} ·{" "}
+              {otherName} {otherSpoken ? NATIVE_NAMES[otherSpoken] ?? otherSpoken : "detecting…"} → {NATIVE_NAMES[myListen ?? ""] ?? myListen}
+            </Muted>
+          </Card>
+          <LivePipeline states={[state.activity[myIdentity], state.activity[other.identity]]} metrics={state.lastMetrics} />
+          {["reconnecting", "error", "limit"].includes(state.activity[other.identity] ?? "") && <Banner tone="warn">{ACTIVITY[state.activity[other.identity]]}</Banner>}
+        </>
       )}
 
       {info.video_enabled && (
