@@ -48,9 +48,14 @@ export function SettingsPage() {
   return (
     <Layout>
       <h1 className="page-title text-[clamp(2rem,4.5vw,2.8rem)]">Settings</h1>
+      {!user?.phone_number && (
+        <div className="mt-6 rounded-xl border-2 border-edge bg-brand-soft p-4 text-sm font-medium text-ink" role="alert">
+          Add your mobile number to continue. Friends use it to call you on Asta Talk.
+        </div>
+      )}
+      <PhoneCard />
       <PlanCard />
       <EmailCard />
-      <PhoneCard />
       <PasswordCard />
       <div className="card mt-6 space-y-6 p-6">
         {error && <ErrorBanner message={error} />}

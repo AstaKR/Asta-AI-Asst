@@ -1,3 +1,4 @@
+import { needsMobileNumber } from "./lib/numberGate";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
@@ -52,5 +53,6 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (loading) return <div className="p-10 text-center text-sm text-muted">Loading…</div>;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  if (needsMobileNumber(user, location.pathname)) return <Navigate to="/settings?needNumber=1" replace />;
   return <>{children}</>;
 }

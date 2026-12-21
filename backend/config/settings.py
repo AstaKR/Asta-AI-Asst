@@ -184,6 +184,7 @@ REST_FRAMEWORK = {
         "quick": env("QUICK_RATE", "120/hour"),
         "assistant": env("ASSISTANT_RATE", "60/hour"),
         "dial": env("DIAL_RATE", "20/hour"),
+        "contact_sync": env("CONTACT_SYNC_RATE", "20/hour"),
         "direct_call": env("DIRECT_CALL_RATE", "30/hour"),
         "admin_keys": env("ADMIN_KEYS_RATE", "30/hour"),
         "counter_pair": env("COUNTER_PAIR_RATE", "20/hour"),

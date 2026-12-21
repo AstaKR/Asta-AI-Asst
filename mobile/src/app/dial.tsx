@@ -10,6 +10,7 @@ import { Keypad } from "../components/Keypad";
 import { LanguageKnob } from "../components/LanguageKnob";
 import { Avatar, Banner, Card, Field, Icon, Muted, Screen, Sticker, colors, fonts, styles, type IconName } from "../components/ui";
 import { NATIVE_NAMES } from "../lib/languages";
+import { SyncContacts } from "../components/SyncContacts";
 import { initialOf, matchContacts } from "../lib/smartDial";
 import type { Contact, DirectCall, PhoneCall, PhoneConfig } from "../types";
 
@@ -353,6 +354,8 @@ export default function DialScreen() {
           }}
         />
       ) : (
+        <>
+        <SyncContacts onDone={() => void loadContacts()} />
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Field label="Search contacts" value={query} onChangeText={setQuery} placeholder="Name, username or number" autoCapitalize="none" />
@@ -361,6 +364,7 @@ export default function DialScreen() {
             <SmallRound icon="person-add" label="New contact" onPress={() => setForm({})} primary />
           </View>
         </View>
+        </>
       )}
 
       {!query.trim() && favorites.length > 0 && !form ? (

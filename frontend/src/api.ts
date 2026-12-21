@@ -296,6 +296,9 @@ export const contactsApi = {
   update: (id: number, body: Partial<Pick<Contact, "name" | "spoken_language" | "listen_language" | "voice" | "favorite">>) =>
     request<Contact>(`/contacts/${id}/`, "PATCH", body),
   remove: (id: number) => request<void>(`/contacts/${id}/`, "DELETE"),
+  /** Sends numbers from an imported contacts file; the server saves only people who are on Asta Talk. */
+  sync: (items: { name: string; number: string }[]) =>
+    request<{ added: Contact[]; already_saved: number; not_on_app: number; skipped: number }>("/contacts/sync/", "POST", { items }),
 };
 
 // ---------- Business counters (owner) ----------

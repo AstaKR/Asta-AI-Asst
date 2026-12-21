@@ -71,6 +71,10 @@
       ],
       "expo-secure-store",
       [
+        "expo-contacts",
+        { "contactsPermission": "Asta Talk reads your contacts only to find friends who are already on the app." }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Tabs } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
 
+import { useAuth } from "../../auth";
 import { colors, fonts, type IconName } from "../../components/ui";
 
 const TABS: { name: string; title: string; icon: IconName; iconActive: IconName }[] = [
@@ -12,6 +13,9 @@ const TABS: { name: string; title: string; icon: IconName; iconActive: IconName 
 ];
 
 export default function TabsLayout() {
+  const { user } = useAuth();
+  // Everyone needs a saved mobile number so others can find them; the add-number screen opens until they save one.
+  if (user && !user.phone_number) return <Redirect href={"/add-number" as never} />;
   return (
     <Tabs
       screenOptions={{
