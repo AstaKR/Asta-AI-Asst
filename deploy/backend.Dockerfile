@@ -9,7 +9,7 @@ RUN pip install --no-cache-dir -r backend/requirements.txt "gunicorn>=23" "psyco
 COPY backend /app/backend
 WORKDIR /app/backend
 
-RUN useradd --create-home appuser && mkdir -p /app/media && chown appuser /app/media
+RUN useradd --create-home appuser && mkdir -p /app/media /app/backend/staticfiles && chown appuser /app/media /app/backend/staticfiles
 USER appuser
 
 EXPOSE 8000
