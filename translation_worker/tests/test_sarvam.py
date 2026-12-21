@@ -315,3 +315,48 @@ async def test_auto_language_stt_urls():
     legacy = SarvamProvider(SarvamConfig(api_key="k", stt_api="legacy"), ws_connect=connect, http=httpx.AsyncClient())
     await (await legacy.open_stt_stream("auto")).aclose()
     assert "language-code=unknown" in calls2["url"]
+
+
+class _ErrorFirstSocket:
+    """A TTS websocket that answers the request with an error before any audio."""
+
+    def __init__(self):
+        self.sent = []
+
+    async def send(self, raw):
+        self.sent.append(raw)
+
+    def __aiter__(self):
+        async def messages():
+            yield json.dumps({"type": "error", "data": {"message": "stream tts not enabled"}})
+
+        return messages()
+
+    async def close(self):
+        return None
+
+
+@pytest.mark.asyncio
+async def test_stream_tts_that_cannot_connect_falls_back_to_rest():
+    provider, seen = provider_with(lambda r: httpx.Response(200, json={"audios": [wav_b64()]}), tts_mode="stream")
+
+    async def refuse(*args, **kwargs):
+        raise OSError("blocked")
+
+    provider._ws_connect = refuse
+    chunks = [c async for c in provider.synthesize("नमस्ते।", "hi-IN", None)]
+    assert chunks and chunks[0].pcm
+    assert [r.url.path for r in seen] == ["/text-to-speech"]
+
+
+@pytest.mark.asyncio
+async def test_stream_tts_error_before_any_audio_falls_back_to_rest():
+    provider, seen = provider_with(lambda r: httpx.Response(200, json={"audios": [wav_b64()]}), tts_mode="stream")
+
+    async def connect(*args, **kwargs):
+        return _ErrorFirstSocket()
+
+    provider._ws_connect = connect
+    chunks = [c async for c in provider.synthesize("नमस्ते।", "hi-IN", None)]
+    assert chunks and chunks[0].pcm
+    assert [r.url.path for r in seen] == ["/text-to-speech"]

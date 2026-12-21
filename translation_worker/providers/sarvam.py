@@ -419,9 +419,27 @@ class SarvamProvider(SpeechProvider):
     # ---------- TTS ----------
 
     def synthesize(self, text: str, language: str, voice: str | None) -> AsyncIterator[AudioChunk]:
+        voice = voice or self.cfg.default_speaker
         if self.cfg.tts_mode == "stream":
-            return self._synthesize_stream(text, language, voice or self.cfg.default_speaker)
-        return self._synthesize_rest(text, language, voice or self.cfg.default_speaker)
+            return self._synthesize_stream_or_rest(text, language, voice)
+        return self._synthesize_rest(text, language, voice)
+
+    async def _synthesize_stream_or_rest(self, text: str, language: str, voice: str) -> AsyncIterator[AudioChunk]:
+        """Streaming speech is faster to start but less proven, so if it fails before any audio has been
+        produced (cannot connect, refused, error reply) the same text is spoken with the normal REST path.
+        After the first audio chunk there is no fallback: repeating the sentence would be worse than a cut."""
+        started = False
+        try:
+            async for chunk in self._synthesize_stream(text, language, voice):
+                started = True
+                yield chunk
+            return
+        except ProviderError as exc:
+            if started or isinstance(exc, (ProviderAuthError, ProviderQuotaError)):
+                raise
+            log.warning("streaming TTS failed before audio (%s); using REST for this sentence", exc.__class__.__name__)
+        async for chunk in self._synthesize_rest(text, language, voice):
+            yield chunk
 
     async def _tts_rest_one(self, sentence: str, language: str, voice: str) -> AudioChunk:
         data = await self._post(
