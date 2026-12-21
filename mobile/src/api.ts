@@ -91,14 +91,16 @@ export const api = {
   config: () => request<AppConfig>("/languages/"),
   login: (username: string, password: string) =>
     request<User & { token: string }>("/auth/login/", "POST", { username, password, want_token: true }),
-  register: (username: string, password: string, email: string, display_name?: string) =>
-    request<User & { token: string }>("/auth/register/", "POST", { username, password, email, display_name, want_token: true }),
+  register: (username: string, password: string, email: string, display_name: string | undefined, phone: string) =>
+    request<User & { token: string }>("/auth/register/", "POST", { username, password, email, display_name, phone, want_token: true }),
   me: () => request<User>("/auth/me/"),
   logout: () => request<void>("/auth/logout/", "POST"),
   /** Mails a code to the account's email (or to `email`, which is saved on the account first). */
   requestEmailCode: (email?: string) =>
     request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/email/request/", "POST", email ? { email } : {}),
   verifyEmail: (code: string) => request<User>("/auth/email/verify/", "POST", { code }),
+  savePhone: (number: string) => request<User>("/auth/phone/", "PUT", { number }),
+  removePhone: () => request<User>("/auth/phone/", "DELETE"),
   changePassword: (old_password: string, new_password: string) =>
     request<void>("/auth/password/change/", "POST", { old_password, new_password }),
   requestPasswordReset: (email: string) =>

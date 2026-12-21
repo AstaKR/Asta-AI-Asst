@@ -101,12 +101,14 @@ export const api = {
     ),
   me: () => request<User>("/auth/me/"),
   login: (username: string, password: string) => request<User>("/auth/login/", "POST", { username, password }),
-  register: (username: string, password: string, email: string, display_name: string) =>
-    request<User>("/auth/register/", "POST", { username, password, email, display_name }),
+  register: (username: string, password: string, email: string, display_name: string, phone: string) =>
+    request<User>("/auth/register/", "POST", { username, password, email, display_name, phone }),
   logout: () => request<void>("/auth/logout/", "POST"),
   /** Mails a code to the account's email (or to `email`, which is saved on the account first). */
   requestEmailCode: (email?: string) =>
     request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/email/request/", "POST", email ? { email } : {}),
+  savePhone: (number: string) => request<User>("/auth/phone/", "PUT", { number }),
+  removePhone: () => request<User>("/auth/phone/", "DELETE"),
   verifyEmail: (code: string) => request<User>("/auth/email/verify/", "POST", { code }),
   changePassword: (old_password: string, new_password: string) =>
     request<void>("/auth/password/change/", "POST", { old_password, new_password }),

@@ -40,7 +40,7 @@ class DirectError(Exception):
 
 
 def find_user(target: str):
-    """A username, or a mobile number an administrator assigned to an account."""
+    """A username, or a mobile number saved on an account."""
     target = (target or "").strip()
     if re.fullmatch(r"[+\d\s\-().]{8,20}", target):
         try:

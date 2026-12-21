@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from . import mail
 from . import push
 from . import throttle as login_throttle
-from .models import OTPChallenge, PushDevice, VerifiedEmail, get_preference
+from .models import OTPChallenge, PhoneNumber, PushDevice, VerifiedEmail, get_preference
 from .serializers import (
     ChangePasswordSerializer,
     LoginSerializer,
@@ -259,6 +259,29 @@ class PasswordResetConfirmView(APIView):
 
 class MeView(APIView):
     def get(self, request):
+        return Response(user_payload(request.user))
+
+
+class MyPhoneView(APIView):
+    """A user saves (PUT) or removes (DELETE) their own mobile number so others can dial it in the app.
+    The number is not proven by SMS: the first account to claim a number keeps it, and an administrator can free it."""
+
+    def put(self, request):
+        from telephony import numbers
+
+        try:
+            number = numbers.normalize(str(request.data.get("number", "")))
+        except numbers.InvalidNumber as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        if PhoneNumber.objects.filter(number=number).exclude(user=request.user).exists():
+            return Response({"detail": "That number is already saved on another account."}, status=status.HTTP_409_CONFLICT)
+        PhoneNumber.objects.update_or_create(user=request.user, defaults={"number": number, "verified_at": timezone.now()})
+        request.user.refresh_from_db()
+        return Response(user_payload(request.user))
+
+    def delete(self, request):
+        PhoneNumber.objects.filter(user=request.user).delete()
+        request.user.refresh_from_db()
         return Response(user_payload(request.user))
 
 

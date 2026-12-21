@@ -22,6 +22,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -36,7 +37,7 @@ export function LoginPage() {
       if (mode === "login") {
         setUser(await api.login(username, password));
       } else {
-        const created = await api.register(username, password, email, displayName);
+        const created = await api.register(username, password, email, displayName, phone);
         setJustRegistered(true);
         setUser(created);
       }
@@ -102,6 +103,10 @@ export function LoginPage() {
               <label className="block">
                 <span className="wm-label">Email</span>
                 <input className="wm-field" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} required />
+              </label>
+              <label className="block">
+                <span className="wm-label">Mobile number (so friends can call you)</span>
+                <input className="wm-field" type="tel" autoComplete="tel" placeholder="98765 43210" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} required />
               </label>
               <label className="block">
                 <span className="wm-label">Name shown on calls</span>
