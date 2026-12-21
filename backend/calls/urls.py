@@ -15,6 +15,7 @@ urlpatterns = [
     path("internal/usage/", views.WorkerUsageReportView.as_view()),
     # App-to-app dialer
     path("contacts/", contacts.ContactListCreateView.as_view()),
+    path("contacts/sync/", contacts.ContactSyncView.as_view()),
     path("contacts/<int:pk>/", contacts.ContactDetailView.as_view()),
     path("direct/calls/", direct.DirectCallListCreateView.as_view()),
     path("direct/incoming/", direct.DirectIncomingView.as_view()),

@@ -5,6 +5,7 @@ import { ApiError, api, contactsApi, directApi, phoneApi, type LanguageSelection
 import { useAuth } from "../auth";
 import { scriptFont } from "../components/call/TableArt";
 import { ContactForm, type ContactDraft } from "../components/dial/ContactForm";
+import { ImportContacts } from "../components/dial/ImportContacts";
 import { Keypad } from "../components/dial/Keypad";
 import { LanguageKnob } from "../components/dial/LanguageKnob";
 import { CameraIcon, ClockIcon, KeypadIcon, PencilIcon, PhoneIcon, SearchIcon, StarIcon, SwapIcon, UserPlusIcon, UsersIcon } from "../components/Icons";
@@ -369,6 +370,8 @@ export function DialPage() {
           </button>
         </div>
       )}
+
+      {!form && <ImportContacts onDone={() => void loadContacts()} />}
 
       {!query.trim() && favorites.length > 0 && !form && (
         <section aria-label="Favourites">
