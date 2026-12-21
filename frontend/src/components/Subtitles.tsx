@@ -40,18 +40,18 @@ export function Subtitles({ state, myIdentity, nameOf, partialEnabled = true }: 
           return (
             <div key={line.id} className={`wm-pop flex ${mine ? "justify-end" : ""}`}>
               <div
-                className={`max-w-[90%] rounded-2xl border-2 border-edge px-4 py-2.5 shadow-[3px_3px_0_var(--color-shadow)] ${mine ? "rotate-[0.4deg] bg-saffron text-[#1c1712]" : "-rotate-[0.4deg] bg-surface text-ink"} ${
+                className={`max-w-[90%] rounded-2xl border-2 border-edge px-4 py-2.5 shadow-[3px_3px_0_var(--color-shadow)] ${mine ? "rotate-[0.4deg] bg-[var(--bubble-mine)] text-[var(--bubble-mine-ink)]" : "-rotate-[0.4deg] bg-[var(--bubble-theirs)] text-[var(--bubble-theirs-ink)]"} ${
                   line.skipped ? "opacity-50" : ""
                 }`}
               >
-                <div className={`text-[0.7rem] font-extrabold tracking-wider uppercase ${mine ? "text-[#1c1712]/75" : "text-muted"}`}>
+                <div className={`text-[0.7rem] font-extrabold tracking-wider uppercase ${mine ? "opacity-75" : "opacity-70"}`}>
                   {nameOf(line.speaker)}
                   {line.skipped && " · skipped (newer speech)"}
                   {!line.translation && !line.skipped && " · translating…"}
                 </div>
                 <div className={`mt-0.5 text-[1.2rem] leading-relaxed ${scriptFont(mainLang)}`}>{main}</div>
                 {secondary && (
-                  <div className={`mt-1.5 border-t-2 border-dashed pt-1.5 text-[0.95rem] ${mine ? "border-[#1c1712]/40 text-[#1c1712]/85" : "border-line text-muted"}`}>
+                  <div className={`mt-1.5 border-t-2 border-dashed pt-1.5 text-[0.95rem] border-current/30 opacity-85`}>
                     <span className="mr-1.5 text-[0.7rem] font-extrabold uppercase">{languageName(secondaryLang)}</span>
                     <span className={scriptFont(secondaryLang)}>{secondary}</span>
                   </div>

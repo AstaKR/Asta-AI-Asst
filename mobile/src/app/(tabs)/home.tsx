@@ -6,7 +6,7 @@ import { ApiError, api, phoneApi, type LanguageSelection } from "../../api";
 import { useAuth } from "../../auth";
 import { IncomingCalls } from "../../components/IncomingCalls";
 import { LanguagePicker } from "../../components/LanguagePicker";
-import { Banner, Button, Card, Field, ListItem, Muted, Screen, SectionHeader, colors, fonts } from "../../components/ui";
+import { Banner, Button, Card, Field, ListItem, Muted, QuickTile, Screen, SectionHeader, colors, fonts } from "../../components/ui";
 import { languageName } from "../../lib/languages";
 import type { Room } from "../../types";
 
@@ -97,9 +97,19 @@ export default function Home() {
           <Button label="Join call" icon="enter-outline" variant="secondary" onPress={join} disabled={!code.trim() || busy} />
         </Card>
 
-        <Card style={{ paddingVertical: 4 }}>
-          <ListItem icon="keypad" title="Dial" subtitle="Call someone by username or mobile number" onPress={() => router.push("/dial")} last />
-        </Card>
+        <SectionHeader>What would you like to do?</SectionHeader>
+        <View style={{ flexDirection: "row", gap: 12, marginBottom: 12 }}>
+          <QuickTile icon="keypad" bg="saffron" title="Dial" subtitle="Call a friend or a number" onPress={() => router.push("/dial")} />
+          <QuickTile icon="people" bg="butter" title="Face to face" subtitle="One phone, two people" onPress={() => router.push("/face")} />
+        </View>
+        <View style={{ flexDirection: "row", gap: 12, marginBottom: 12 }}>
+          <QuickTile icon="flash" bg="blush" title="Instant" subtitle="Type or speak a phrase" onPress={() => router.push("/translate")} />
+          <QuickTile icon="camera" bg="mist" title="Photo" subtitle="Signs, menus, letters" onPress={() => router.push("/photo")} />
+        </View>
+        <View style={{ flexDirection: "row", gap: 12, marginBottom: 16 }}>
+          <QuickTile icon="sparkles" bg="mist" title="Assistant" subtitle="Ask how to say anything" onPress={() => router.push("/assistant" as never)} />
+          <QuickTile icon="document-text" bg="butter" title="How it works" subtitle="See the live translation" onPress={() => router.push("/how-it-works" as never)} />
+        </View>
 
         {rooms.length > 0 && (
           <>

@@ -295,6 +295,28 @@ export function ListItem(props: {
 
 const TILE_BG = { brand: colors.brandSoft, accent: colors.accentSoft, warn: "#f9e3b3", muted: colors.surface } as const;
 
+/** The warm tile colours of the home grid (same as the website): saffron, blush, butter, mist. */
+export const TILE_COLORS = { saffron: colors.saffron, blush: "#f6cfc3", butter: "#fbe2a0", mist: "#cfd6f1" } as const;
+
+/** A compact coloured quick-action tile: a big icon, a title and a short line. Two sit in a row. */
+export function QuickTile(props: { icon: IconName; title: string; subtitle: string; bg: keyof typeof TILE_COLORS; onPress: () => void }) {
+  return (
+    <Pressable onPress={props.onPress} accessibilityRole="button" accessibilityLabel={`${props.title}. ${props.subtitle}`} style={{ flex: 1 }}>
+      {({ pressed }) => (
+        <Sticker bg={TILE_COLORS[props.bg]} pressed={pressed} style={{ minHeight: 112, padding: 12 }}>
+          <View style={{ width: 40, height: 40, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.ink, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name={props.icon} size={22} color={colors.ink} />
+          </View>
+          <Text style={{ fontSize: 17, fontFamily: fonts.display, color: colors.ink, marginTop: 8 }}>{props.title}</Text>
+          <Text style={{ fontSize: 12.5, color: colors.ink, opacity: 0.75, marginTop: 1, lineHeight: 16, fontFamily: fonts.sans }} numberOfLines={2}>
+            {props.subtitle}
+          </Text>
+        </Sticker>
+      )}
+    </Pressable>
+  );
+}
+
 /** Large tile for the Tools grid. */
 export function Tile(props: { icon: IconName; title: string; subtitle: string; onPress: () => void; tone?: "brand" | "accent" | "warn" | "muted" }) {
   return (

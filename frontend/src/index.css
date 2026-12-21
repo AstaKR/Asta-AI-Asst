@@ -280,3 +280,57 @@ body::before {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Call night: the call screen's deep-blue look (from the new design board) ----------
+   Re-points the shared tokens inside a call, so cards, banners and buttons adapt without edits. */
+:root {
+  --bubble-mine: var(--color-saffron);
+  --bubble-mine-ink: #1c1712;
+  --bubble-theirs: var(--color-surface);
+  --bubble-theirs-ink: var(--color-ink);
+}
+.call-night {
+  color-scheme: dark;
+  --color-ink: #f4efe4;
+  --color-muted: #aab6d8;
+  --color-line: rgb(244 239 228 / 0.14);
+  --color-surface: #17244d;
+  --color-subtle: rgb(244 239 228 / 0.07);
+  --color-canvas: #0d1838;
+  --color-edge: rgb(244 239 228 / 0.28);
+  --color-shadow: rgb(0 0 0 / 0.38);
+  --color-brand: #9fb2ff;
+  --color-brand-soft: rgb(159 178 255 / 0.16);
+  --color-accent: #5fd3b5;
+  --color-accent-soft: rgb(95 211 181 / 0.14);
+  --color-danger: #ff9a90;
+  --color-danger-soft: rgb(255 154 144 / 0.14);
+  --color-warn: #ffc467;
+  --color-warn-soft: rgb(255 196 103 / 0.14);
+  --bubble-mine: #cfe3fb;
+  --bubble-mine-ink: #10213f;
+  --bubble-theirs: #fdf1d3;
+  --bubble-theirs-ink: #2a2012;
+  background-image: radial-gradient(120% 60% at 50% -10%, rgb(60 90 190 / 0.28), transparent 60%);
+}
+
+/* Sound wave between the two callers: still bars when quiet, dancing bars while someone speaks. */
+.call-wave > span {
+  display: block;
+  width: 5px;
+  border-radius: 999px;
+  background: var(--color-saffron);
+  height: 30%;
+  transition: height 0.3s;
+}
+.call-wave[data-live] > span {
+  animation: wm-bar 0.9s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 90ms);
+  height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .call-wave[data-live] > span {
+    animation: none;
+    height: 70%;
+  }
+}

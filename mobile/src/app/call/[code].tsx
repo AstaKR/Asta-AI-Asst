@@ -17,10 +17,13 @@ import { PermissionsAndroid, Platform, ScrollView, Share, Text, View } from "rea
 
 import { ApiError, api, isMemberView, phoneApi, recordingApi } from "../../api";
 import { useAuth } from "../../auth";
+import { CallControls } from "../../components/CallControls";
+import { CallStage, NIGHT } from "../../components/CallStage";
 import { LivePipeline } from "../../components/LivePipeline";
 import { Banner, Button, Card, Chip, Muted, Screen, colors, styles } from "../../components/ui";
 import { effectiveLanguage, micAllowedIdentities, needsTranslation, originalVolume } from "../../lib/audioPolicy";
 import { NATIVE_NAMES, languageName } from "../../lib/languages";
+import { liveStage } from "../../lib/pipeline";
 import { initialTranslatorState, parseTranslatorMessage, translatorReducer } from "../../lib/translatorEvents";
 import type { Room, TokenResponse } from "../../types";
 
@@ -360,6 +363,17 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
         {otherIsPhone && <Chip label="Phone call" tone="warn" />}
         {recording.saving && <Chip label="● REC" tone="danger" />}
       </View>
+      <CallStage
+        meName="You"
+        meInitial={(me?.display_name || user?.preferences.display_name || "Y").slice(0, 1).toUpperCase()}
+        meLang={mySpoken}
+        meMuted={!isMicrophoneEnabled}
+        otherName={phone ? phone.remote_number || "Phone" : other ? otherName : "Waiting…"}
+        otherInitial={phone ? "☎" : other ? otherName.slice(0, 1).toUpperCase() : "?"}
+        otherLang={otherSpoken}
+        live={liveStage(state.activity[myIdentity], other ? state.activity[other.identity] : undefined) >= 0}
+        clock={clock(elapsed)}
+      />
       {othersAsked && !iConsented && declinedAsk !== recording.consented.join() && (
         <Card style={{ backgroundColor: colors.warnSoft, borderColor: colors.warn }}>
           <Text style={{ color: colors.ink, fontWeight: "600" }}>
@@ -450,15 +464,15 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
                   style={{
                     alignSelf: mine ? "flex-end" : "flex-start",
                     maxWidth: "88%",
-                    backgroundColor: mine ? colors.brand : colors.subtle,
+                    backgroundColor: mine ? NIGHT.mine : NIGHT.theirs,
                     borderRadius: 16,
                     padding: 10,
                     opacity: line.skipped ? 0.5 : 1,
                   }}
                 >
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: mine ? "#c7d2fe" : colors.muted }}>{nameOf(line.speaker).toUpperCase()}</Text>
-                  <Text style={{ fontSize: 16, color: mine ? "#fff" : colors.ink, marginTop: 2 }}>{main}</Text>
-                  {secondary ? <Text style={{ fontSize: 13, color: mine ? "#e0e7ff" : colors.muted, marginTop: 4 }}>{secondary}</Text> : null}
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: mine ? NIGHT.mineInk : NIGHT.theirsInk, opacity: 0.7 }}>{nameOf(line.speaker).toUpperCase()}</Text>
+                  <Text style={{ fontSize: 16, color: mine ? NIGHT.mineInk : NIGHT.theirsInk, marginTop: 2 }}>{main}</Text>
+                  {secondary ? <Text style={{ fontSize: 13, color: mine ? NIGHT.mineInk : NIGHT.theirsInk, opacity: 0.8, marginTop: 4 }}>{secondary}</Text> : null}
                 </View>
               );
             })}
@@ -477,24 +491,19 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
           <Button label="Flip camera" variant="secondary" onPress={() => void flipCamera()} disabled={!isCameraEnabled} style={{ flex: 1 }} />
         </View>
       )}
-      <View style={{ flexDirection: "row", gap: 10, paddingVertical: 12 }}>
-        <Button
-          label={isMicrophoneEnabled ? "Mute" : "Unmute"}
-          variant="secondary"
-          onPress={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
-          style={{ flex: 1 }}
-        />
-        <Button label={speaker ? "Earpiece" : "Speaker"} variant="secondary" onPress={() => void toggleSpeaker()} style={{ flex: 1 }} />
-        {other && !otherIsPhone ? (
-          <Button
-            label={recording.saving ? "Stop rec" : iConsented ? "Waiting…" : othersAsked ? "Agree rec" : "Record"}
-            variant={recording.saving ? "danger" : "secondary"}
-            onPress={() => void setRecordConsent(!iConsented)}
-            style={{ flex: 1 }}
-          />
-        ) : null}
-        <Button label={ending ? "Ending…" : "End"} variant="danger" onPress={() => void endCall()} disabled={ending} style={{ flex: 1 }} />
-      </View>
+      <CallControls
+        muted={!isMicrophoneEnabled}
+        onMute={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
+        speaker={speaker}
+        onSpeaker={() => void toggleSpeaker()}
+        record={
+          other && !otherIsPhone
+            ? { label: recording.saving ? "Stop rec" : iConsented ? "Waiting…" : othersAsked ? "Agree rec" : "Record", active: recording.saving, onPress: () => void setRecordConsent(!iConsented) }
+            : undefined
+        }
+        ending={ending}
+        onEnd={() => void endCall()}
+      />
     </Screen>
   );
 }
