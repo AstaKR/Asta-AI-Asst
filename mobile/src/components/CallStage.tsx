@@ -8,7 +8,7 @@ export const NIGHT = { bg: "#0d1838", panel: "#17244d", line: "rgba(244,239,228,
 const BARS = 9;
 
 /** Nine bars: still when quiet, dancing while someone speaks or a translation plays. */
-function Wave({ live }: { live: boolean }) {
+export function Wave({ live }: { live: boolean }) {
   const [values] = useState(() => Array.from({ length: BARS }, () => new Animated.Value(0.3)));
   useEffect(() => {
     if (!live) {
@@ -37,7 +37,7 @@ function Wave({ live }: { live: boolean }) {
   );
 }
 
-function Person({ name, initial, lang, muted, tint }: { name: string; initial: string; lang?: string; muted?: boolean; tint: string }) {
+export function Person({ name, initial, lang, muted, tint }: { name: string; initial: string; lang?: string; muted?: boolean; tint: string }) {
   return (
     <View style={{ flex: 1, alignItems: "center", gap: 6 }}>
       <View>

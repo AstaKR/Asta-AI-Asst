@@ -6,6 +6,7 @@ import { ApiError, api } from "../api";
 import { useAuth } from "../auth";
 import { getApiUrl } from "../config";
 import { Banner, Button, Card, Field, colors, fonts, Muted, Screen, Title } from "../components/ui";
+import { WelcomeArt } from "../components/WelcomeArt";
 
 type Mode = "login" | "register" | "reset";
 
@@ -67,6 +68,7 @@ export default function Login() {
               Asta <Text style={{ color: colors.chilliText }}>Talk</Text>
             </Text>
           </View>
+          {isLogin ? <WelcomeArt /> : null}
           <Title>{isLogin ? "Sign in" : mode === "register" ? "Create your account" : "Reset your password"}</Title>
           <Muted style={{ marginBottom: 16 }}>Use the same username and password as on the website.</Muted>
           {notice ? <Banner tone="info">{notice}</Banner> : null}
