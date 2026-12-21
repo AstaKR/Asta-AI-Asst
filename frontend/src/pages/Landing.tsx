@@ -128,6 +128,11 @@ export function Landing() {
             .
           </h2>
         </Reveal>
+        <p className="mt-4">
+          <Link to="/how-it-works" className="inline-flex items-center gap-1.5 font-bold underline decoration-2 underline-offset-4 decoration-chilli">
+            See it in action, with a first-call guide <ArrowIcon width={16} height={16} aria-hidden="true" />
+          </Link>
+        </p>
         <ol className="mt-12 grid gap-8 md:grid-cols-3 md:gap-7">
           {steps.map(({ icon: Icon, title, body, tint, tilt }, i) => (
             <li key={title}>
