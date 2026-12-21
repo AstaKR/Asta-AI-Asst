@@ -164,7 +164,7 @@ else:
 REST_FRAMEWORK = {
     # Session cookies for the web app; "Authorization: Token <key>" for the mobile app.
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.SessionAuthentication",
+        "accounts.authentication.BrowserSessionAuthentication",
         "rest_framework.authentication.TokenAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
