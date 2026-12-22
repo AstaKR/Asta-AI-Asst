@@ -3,7 +3,9 @@ import { Link, useParams } from "react-router-dom";
 
 import { ApiError, api, isMemberView } from "../api";
 import { ErrorBanner, Layout } from "../components/Layout";
+import { SummaryHero } from "../components/call/SummaryHero";
 import { languageName } from "../lib/languages";
+import { delayTone } from "../lib/pipeline";
 import type { Room } from "../types";
 
 const REASONS: Record<string, string> = {
@@ -13,6 +15,12 @@ const REASONS: Record<string, string> = {
   not_answered: "Not answered",
   cancelled: "Cancelled before it was answered",
 };
+
+const DELAY_TONE = {
+  fast: { text: "Fast", dot: "bg-[#0f6b5c]" },
+  ok: { text: "Normal", dot: "bg-[#8a4b06]" },
+  slow: { text: "Slow", dot: "bg-[#a8231b]" },
+} as const;
 
 const METRIC_LABELS: Record<string, string> = {
   end_to_audio_ms: "Speech end → translated audio starts",
@@ -52,11 +60,15 @@ export function SummaryPage() {
       {error && <div className="mt-4"><ErrorBanner message={error} /></div>}
       {room && (
         <div className="mt-6 space-y-4">
-          <div className="card grid gap-4 p-6 sm:grid-cols-3">
-            <Stat label="Duration" value={`${minutes}m ${String(seconds).padStart(2, "0")}s`} />
-            <Stat label="Status" value={room.status === "ended" ? REASONS[room.end_reason] ?? "Ended" : "Still active"} />
-            <Stat label="Languages" value={room.participants.map((p) => languageName(p.spoken_language)).join(" ↔ ")} />
-          </div>
+          <SummaryHero
+            me={{ name: room.participants.find((p) => p.is_you)?.display_name ?? "You", language: room.participants.find((p) => p.is_you)?.spoken_language }}
+            other={(() => {
+              const o = room.participants.find((p) => !p.is_you);
+              return o ? { name: o.display_name, language: o.spoken_language } : undefined;
+            })()}
+            duration={`${minutes}:${String(seconds).padStart(2, "0")}`}
+            status={room.status === "ended" ? REASONS[room.end_reason] ?? "Ended" : "Still active"}
+          />
           <div className="card p-6">
             <h2 className="page-title text-[1.35rem]">Participants</h2>
             <ul className="mt-3 space-y-1 text-sm">
@@ -74,11 +86,24 @@ export function SummaryPage() {
             {room.translation_enabled && !usage && <p className="mt-2 text-sm text-muted">No usage was reported for this call.</p>}
             {usage && (
               <>
-                <div className="mt-4 grid gap-4 sm:grid-cols-4">
-                  <Stat label="Speech recognised" value={`${usage.stt_seconds.toFixed(0)} s`} />
-                  <Stat label="Translated" value={`${usage.translate_chars} chars`} />
-                  <Stat label="Synthesised" value={`${usage.tts_chars} chars`} />
-                  <Stat label="Sentences" value={`${usage.utterances}`} />
+                {usage.latency.end_to_audio_ms && (
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border-2 border-edge bg-saffron p-4 text-[#1c1712]">
+                    <div>
+                      <div className="text-xs font-extrabold tracking-wide uppercase">Typical translation delay</div>
+                      <div className="page-title text-[2rem] leading-none">{(usage.latency.end_to_audio_ms.p50 / 1000).toFixed(1)} s</div>
+                    </div>
+                    <span className="chip border-2 border-edge bg-surface font-bold text-[#1c1712]">
+                      <span className={`h-2 w-2 rounded-full ${DELAY_TONE[delayTone(usage.latency.end_to_audio_ms.p50)].dot}`} aria-hidden="true" />
+                      {DELAY_TONE[delayTone(usage.latency.end_to_audio_ms.p50)].text}
+                    </span>
+                    <span className="text-sm">From the moment you stop speaking to the first translated sound. Lower is better.</span>
+                  </div>
+                )}
+                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <Tile bg="bg-blush" label="Speech recognised" value={`${usage.stt_seconds.toFixed(0)} s`} />
+                  <Tile bg="bg-butter" label="Translated" value={`${usage.translate_chars} chars`} />
+                  <Tile bg="bg-mist" label="Synthesised" value={`${usage.tts_chars} chars`} />
+                  <Tile bg="bg-surface" label="Sentences" value={`${usage.utterances}`} />
                 </div>
                 <p className="mt-3 text-xs text-muted">
                   Provider requests {usage.provider_requests} · errors {usage.provider_errors} · skipped sentences {usage.dropped_utterances} ·
@@ -123,11 +148,11 @@ export function SummaryPage() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Tile({ bg, label, value }: { bg: string; label: string; value: string }) {
   return (
-    <div>
-      <div className="text-xs font-medium uppercase tracking-wide text-muted">{label}</div>
-      <div className="mt-1 font-semibold">{value}</div>
+    <div className={`rounded-2xl border-2 border-edge p-3 text-[#1c1712] ${bg}`}>
+      <div className="text-[0.7rem] font-extrabold tracking-wide uppercase opacity-75">{label}</div>
+      <div className="mt-1 text-lg font-bold">{value}</div>
     </div>
   );
 }
