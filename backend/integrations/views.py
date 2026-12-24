@@ -115,6 +115,14 @@ def test_key(name: str, value: str) -> tuple[bool, str]:
             with anthropic_errors():
                 anthropic.Anthropic(api_key=value, timeout=20.0).models.list(limit=1)
             return True, "Anthropic accepted the key."
+        if name == "groq_api_key":
+            import httpx
+
+            resp = httpx.get("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {value}"}, timeout=20.0)
+            if resp.status_code in (401, 403):
+                return False, "Groq rejected the key."
+            resp.raise_for_status()
+            return True, "Groq accepted the key."
         if name == "gemini_api_key":
             import httpx
 

@@ -19,6 +19,7 @@ from django.core.exceptions import ImproperlyConfigured
 # name -> (label, settings attribute used as the .env fallback, expected prefix or "")
 PROVIDER_KEYS: dict[str, tuple[str, str, str]] = {
     "anthropic_api_key": ("Anthropic (Claude) — assistant and photo translate", "ANTHROPIC_API_KEY", "sk-ant-"),
+    "groq_api_key": ("Groq — assistant and photo translate when there is no Anthropic key", "GROQ_API_KEY", "gsk_"),
     "gemini_api_key": ("Google Gemini — meeting transcripts, notes and recall", "GEMINI_API_KEY", ""),
     "sarvam_api_key": ("Sarvam AI — speech recognition, translation, voice", "SARVAM_API_KEY", ""),
 }
@@ -101,5 +102,5 @@ def validate(name: str, value: str) -> str | None:
     if len(value) < 20 or len(value) > 300 or any(c.isspace() for c in value):
         return "That does not look like an API key."
     if prefix and not value.startswith(prefix):
-        return f"Anthropic keys start with {prefix}"
+        return f"{PROVIDER_KEYS[name][0].split()[0]} keys start with {prefix}"
     return None

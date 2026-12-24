@@ -15,8 +15,8 @@ from billing import limits as plan_limits
 from meetings.errors import ProviderError
 from meetings.languages import MEETING_LANGUAGES
 
-from . import claude
-from .claude import assistant_enabled
+from . import agent, claude
+from .claude import assistant_enabled, assistant_provider
 from .models import AssistantUsage
 
 log = logging.getLogger(__name__)
@@ -79,7 +79,7 @@ class _AssistantView(APIView):
     def _guard(self, request):
         if not assistant_enabled():
             return Response(
-                {"detail": "The assistant is not configured on the server (ANTHROPIC_API_KEY).", "code": "not_configured"},
+                {"detail": "The assistant is not configured on the server (ANTHROPIC_API_KEY or GROQ_API_KEY).", "code": "not_configured"},
                 status=503,
             )
         if message := limit_reached(request.user):
@@ -104,7 +104,7 @@ class AssistantConfigView(APIView):
         return Response(
             {
                 "enabled": assistant_enabled(),
-                "provider": settings.ASSISTANT_PROVIDER,
+                "provider": assistant_provider() or settings.ASSISTANT_PROVIDER,
                 "max_image_mb": settings.ASSISTANT_MAX_IMAGE_MB,
                 "daily_requests_per_user": settings.ASSISTANT_DAILY_REQUESTS_PER_USER,
             }
@@ -123,6 +123,23 @@ class AssistantChatView(_AssistantView):
             return self._provider_error(exc)
         self._record(request, AssistantUsage.Kind.CHAT, usage)
         return Response({"reply": reply})
+
+
+class AssistantCommandView(_AssistantView):
+    """One spoken or typed request -> one action the app performs (call, translate, open a screen, answer)."""
+
+    def post(self, request):
+        s = ChatSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        if blocked := self._guard(request):
+            return blocked
+        language = s.validated_data["language"]
+        try:
+            result, usage = claude.get_assistant().command([dict(m) for m in s.validated_data["messages"]], language)
+        except ProviderError as exc:
+            return self._provider_error(exc)
+        self._record(request, AssistantUsage.Kind.COMMAND, usage)
+        return Response(agent.resolve(request.user, result, language))
 
 
 class AssistantImageView(_AssistantView):

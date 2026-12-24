@@ -22,6 +22,7 @@ export function useQuickTranslate(maxSeconds = 30) {
   const recorder = useAudioRecorder(SPEECH_RECORDING);
   const [recording, setRecording] = useState<string | null>(null); // key of the side that is recording
   const [busy, setBusy] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false); // a translated voice is being heard
   const [error, setError] = useState("");
   const startedAt = useRef(0);
   // Refs, not state: the time-limit callback runs with the closure from when recording started.
@@ -39,7 +40,7 @@ export function useQuickTranslate(maxSeconds = 30) {
   );
 
   const play = useCallback(async (result: QuickResult) => {
-    if (!result.audio) return;
+    if (!result.audio || active.current) return; // never talk over a recording
     const file = new File(Paths.cache, `quick-${Date.now()}.wav`);
     file.create();
     file.write(result.audio, { encoding: "base64" });
@@ -50,9 +51,11 @@ export function useQuickTranslate(maxSeconds = 30) {
     const sub = p.addListener("playbackStatusUpdate", (s) => {
       if (!s.didJustFinish) return;
       sub.remove();
+      if (player.current === p) setPlaying(false);
       if (file.exists) file.delete();
     });
     p.play();
+    setPlaying(true);
   }, []);
 
   const start = useCallback(
@@ -66,6 +69,7 @@ export function useQuickTranslate(maxSeconds = 30) {
         return;
       }
       player.current?.pause();
+      setPlaying(false);
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
@@ -79,7 +83,7 @@ export function useQuickTranslate(maxSeconds = 30) {
 
   /** Stops recording and translates. Returns null when nothing usable was said. */
   const stop = useCallback(
-    async (fields: { source_language: string; target_language: string; speak: boolean; transcribe_only?: boolean }): Promise<QuickResult | null> => {
+    async (fields: { source_language: string; target_language: string; speak: boolean; transcribe_only?: boolean; pair?: string }): Promise<QuickResult | null> => {
       const key = active.current;
       if (!key) return null;
       active.current = null;
@@ -117,5 +121,16 @@ export function useQuickTranslate(maxSeconds = 30) {
     [recorder, play],
   );
 
-  return { start, stop, play, recording, busy, error, setError };
+  /** Drops a recording in progress and silences playback, e.g. because a call is starting. */
+  const cancel = useCallback(async () => {
+    if (timer.current) clearTimeout(timer.current);
+    player.current?.pause();
+    setPlaying(false);
+    if (!active.current) return;
+    active.current = null;
+    setRecording(null);
+    await recorder.stop().catch(() => undefined);
+  }, [recorder]);
+
+  return { start, stop, play, cancel, recording, busy, playing, error, setError };
 }

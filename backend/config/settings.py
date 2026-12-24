@@ -330,6 +330,8 @@ COST_SARVAM_TRANSLATE_INR_PER_10K_CHARS = env_float("COST_SARVAM_TRANSLATE_INR_P
 COST_SARVAM_TTS_INR_PER_10K_CHARS = env_float("COST_SARVAM_TTS_INR_PER_10K_CHARS", 30.0)
 COST_CLAUDE_INPUT_USD_PER_MTOK = env_float("COST_CLAUDE_INPUT_USD_PER_MTOK", 4.0)  # Opus 5.5
 COST_CLAUDE_OUTPUT_USD_PER_MTOK = env_float("COST_CLAUDE_OUTPUT_USD_PER_MTOK", 20.0)
+COST_GROQ_INPUT_USD_PER_MTOK = env_float("COST_GROQ_INPUT_USD_PER_MTOK", 0.33)  # GPT-OSS 120B (console.groq.com, Dec 2026); photos cost more
+COST_GROQ_OUTPUT_USD_PER_MTOK = env_float("COST_GROQ_OUTPUT_USD_PER_MTOK", 0.71)
 COST_GEMINI_INPUT_USD_PER_MTOK = env_float("COST_GEMINI_INPUT_USD_PER_MTOK", 0.30)  # Gemini 3.5 Flash-Lite, text/audio input (ai.google.dev pricing, Nov 2026)
 COST_GEMINI_OUTPUT_USD_PER_MTOK = env_float("COST_GEMINI_OUTPUT_USD_PER_MTOK", 2.50)  # includes thinking tokens
 COST_USD_TO_INR = env_float("COST_USD_TO_INR", 88.0)
@@ -345,10 +347,13 @@ QUICK_TTS_SAMPLE_RATE = env_int("SARVAM_TTS_SAMPLE_RATE", 24000)
 
 # ---------- AI assistant (chat + photo translation, Claude) ----------
 # Uses ANTHROPIC_API_KEY. Opus 5.5 at low effort costs roughly Rs 1 per chat reply; claude-haiku-5-5 costs less.
-# Assistant chat + photo translate: anthropic (Claude, needs a key)
+# Robot, assistant chat + photo translate: anthropic (Claude) | groq | none. If the chosen one has no key, the other is used.
 ASSISTANT_PROVIDER = env("ASSISTANT_PROVIDER", "anthropic")
 ASSISTANT_MODEL = env("ASSISTANT_MODEL", "claude-opus-5-5")
 ASSISTANT_EFFORT = env("ASSISTANT_EFFORT", "low")
+GROQ_API_KEY = env("GROQ_API_KEY", "").strip()
+GROQ_MODEL = env("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_VISION_MODEL = env("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")  # photos; a Groq preview model, so it may be replaced
 ASSISTANT_MAX_TOKENS = env_int("ASSISTANT_MAX_TOKENS", 4000)
 ASSISTANT_MAX_CONVERSATION_CHARS = env_int("ASSISTANT_MAX_CONVERSATION_CHARS", 20000)
 ASSISTANT_MAX_IMAGE_MB = env_int("ASSISTANT_MAX_IMAGE_MB", 5)  # Claude's per-image limit

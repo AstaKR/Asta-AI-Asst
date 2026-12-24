@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ApiError, api, setAuthToken } from "./api";
 import { getApiUrl, loadServerUrl, saveServerUrl } from "./config";
 import { registerForPush, unregisterPush } from "./lib/push";
-import type { User } from "./types";
+import type { Preferences, User } from "./types";
 
 const TOKEN_KEY = "api_token";
 
@@ -14,6 +14,8 @@ interface AuthValue {
   signIn: (token: string, user: User) => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Applies preference changes in the app at once, then saves them on the server. */
+  updatePreferences: (prefs: Partial<Preferences>) => Promise<void>;
   /** Switches to another server (null = the built-in one). Accounts belong to a server, so this signs out. */
   changeServer: (url: string | null) => Promise<void>;
 }
@@ -63,6 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(u);
   }, []);
 
+  const updatePreferences = useCallback(async (prefs: Partial<Preferences>) => {
+    setUser((u) => (u ? { ...u, preferences: { ...u.preferences, ...prefs } } : u));
+    await api.savePreferences(prefs);
+  }, []);
+
   const changeServer = useCallback(
     async (url: string | null) => {
       if (url === getApiUrl()) return;
@@ -83,8 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   const value = useMemo(
-    () => ({ user, loading, signIn, signOut, refresh, changeServer }),
-    [user, loading, signIn, signOut, refresh, changeServer],
+    () => ({ user, loading, signIn, signOut, refresh, updatePreferences, changeServer }),
+    [user, loading, signIn, signOut, refresh, updatePreferences, changeServer],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

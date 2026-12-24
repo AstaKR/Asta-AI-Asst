@@ -2,10 +2,11 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, Vibration, View } from "react-native";
 
-import { ApiError, directApi, phoneApi } from "../api";
+import { ApiError, api, directApi, phoneApi, type LanguageSelection } from "../api";
 import { useAuth } from "../auth";
 import { NATIVE_NAMES } from "../lib/languages";
 import type { DirectCall, PhoneCall } from "../types";
+import { LanguagePair, OriginalVoicePicker, useOriginalVoice } from "./CallOptions";
 import { Banner, Button, Card, Muted, colors, styles, Icon } from "./ui";
 
 const POLL_MS = 3000;
@@ -18,7 +19,9 @@ type Ringing = { kind: "phone"; call: PhoneCall } | { kind: "app"; call: DirectC
  * push notifications, which are a later step.
  */
 export function IncomingCalls({ phoneEnabled }: { phoneEnabled: boolean }) {
-  const { user } = useAuth();
+  const { user, updatePreferences } = useAuth();
+  const [volume, setVolume] = useOriginalVoice();
+  const [choice, setChoice] = useState<LanguageSelection | null>(null); // null = my saved languages
   const [ringing, setRinging] = useState<Ringing[]>([]);
   const [error, setError] = useState("");
 
@@ -47,14 +50,23 @@ export function IncomingCalls({ phoneEnabled }: { phoneEnabled: boolean }) {
     }, [phoneEnabled]),
   );
 
+  const mine: LanguageSelection = choice ?? {
+    spoken_language: user?.preferences.spoken_language ?? "ta-IN",
+    listen_language: user?.preferences.listen_language ?? "ta-IN",
+  };
+
   async function answer(r: Ringing) {
     setError("");
     try {
       if (r.kind === "app") {
-        await directApi.answer(r.call.id, { spoken_language: user?.preferences.spoken_language, listen_language: user?.preferences.listen_language });
+        await directApi.answer(r.call.id, mine);
       } else {
         await phoneApi.answer(r.call.id);
+        // The server put me in this room when it started ringing, with my saved languages.
+        if (choice) await api.changeLanguages(r.call.room_code, mine).catch(() => undefined);
       }
+      if (choice) void updatePreferences(mine).catch(() => undefined); // start from these next time
+      setChoice(null);
       setRinging((list) => list.filter((x) => x.call.id !== r.call.id));
       router.push(`/call/${r.call.room_code}`);
     } catch (err) {
@@ -93,6 +105,13 @@ export function IncomingCalls({ phoneEnabled }: { phoneEnabled: boolean }) {
               <Muted>{r.call.line_number ? `To ${r.call.line_number} · ` : ""}translated by AI when you answer</Muted>
             </>
           )}
+          <View style={{ marginTop: 12, gap: 8 }}>
+            <LanguagePair value={mine} onChange={setChoice} />
+            {r.kind === "app" && r.call.other_language && r.call.other_language === mine.listen_language ? (
+              <Muted style={{ fontSize: 12, textAlign: "center" }}>They already speak {NATIVE_NAMES[mine.listen_language] ?? mine.listen_language}, so you hear their own voice without translation.</Muted>
+            ) : null}
+            <OriginalVoicePicker value={volume} onChange={setVolume} />
+          </View>
           <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
             <Button label="Decline" icon="close" variant="danger" onPress={() => void decline(r)} style={{ flex: 1 }} />
             <Button label="Answer" icon="call" onPress={() => void answer(r)} style={{ flex: 1 }} />

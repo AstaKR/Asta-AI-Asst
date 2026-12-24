@@ -88,7 +88,7 @@ export default function PhotoTranslateScreen() {
           </View>
           <Muted style={{ marginTop: 8, fontSize: 12 }}>
             Signs, menus, letters, forms or screenshots.{" "}
-            The image is sent to Claude (Anthropic) to read; it is not stored.
+            The image is sent to an AI service (Claude or Groq) to read; we do not store it.
           </Muted>
         </Card>
 

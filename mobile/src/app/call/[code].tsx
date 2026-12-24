@@ -18,6 +18,7 @@ import { PermissionsAndroid, Platform, ScrollView, Share, Text, View } from "rea
 import { ApiError, api, isMemberView, phoneApi, recordingApi } from "../../api";
 import { useAuth } from "../../auth";
 import { CallControls } from "../../components/CallControls";
+import { InCallOptions, useOriginalVoice } from "../../components/CallOptions";
 import { CallStage, NIGHT } from "../../components/CallStage";
 import { LivePipeline } from "../../components/LivePipeline";
 import { Banner, Button, Card, Chip, Muted, Screen, colors, styles } from "../../components/ui";
@@ -240,7 +241,7 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
   const otherListen = other?.attributes.listen_language;
   const translatorAvailable = info.translation_enabled && Boolean(agent) && !["disabled", "limit", "error"].includes(state.availability);
   const theyNeedTranslation = needsTranslation(mySpoken, otherListen) || (otherIsPhone && !otherListen);
-  const origVolume = user?.preferences.original_voice_volume ?? 15;
+  const [origVolume] = useOriginalVoice();
 
   const iConsented = recording.consented.includes(myIdentity);
   const othersAsked = recording.consented.some((id) => id !== myIdentity);
@@ -374,6 +375,7 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
         live={liveStage(state.activity[myIdentity], other ? state.activity[other.identity] : undefined) >= 0}
         clock={clock(elapsed)}
       />
+      {mySpoken && myListen ? <InCallOptions code={code} current={{ spoken_language: mySpoken, listen_language: myListen }} onRoomUpdate={setInfo} /> : null}
       {othersAsked && !iConsented && declinedAsk !== recording.consented.join() && (
         <Card style={{ backgroundColor: colors.warnSoft, borderColor: colors.warn }}>
           <Text style={{ color: colors.ink, fontWeight: "600" }}>

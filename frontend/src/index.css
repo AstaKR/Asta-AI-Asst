@@ -33,6 +33,7 @@
   --color-viz-1: #1f2d6e;
   --color-viz-2: #d6402a;
   --color-viz-3: #0f8f6f;
+  --color-viz-4: #b7791f;
   --shadow-card: 5px 5px 0 var(--color-shadow);
   --shadow-glow: 8px 8px 0 var(--color-shadow);
 
@@ -114,6 +115,7 @@
     --color-viz-1: #8fa2ff;
     --color-viz-2: #ff8f74;
     --color-viz-3: #5fd3b5;
+    --color-viz-4: #f2c14e;
   }
 }
 

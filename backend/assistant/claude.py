@@ -15,6 +15,8 @@ from meetings.claude_errors import anthropic_errors
 from meetings.errors import ProviderNotConfigured, ProviderRequestError
 from meetings.languages import MEETING_LANGUAGES
 
+from . import agent
+
 CHAT_SYSTEM = """You are the built-in assistant of the Asta Talk mobile app, used in India.
 You help people communicate across Tamil, Hindi and English: translating words and sentences, explaining
 meaning, tone and politeness, writing short messages or replies for them, giving pronunciation in Latin
@@ -70,12 +72,26 @@ class Usage:
     output_tokens: int
 
 
+PROVIDERS = {"anthropic": "anthropic_api_key", "groq": "groq_api_key"}
+
+
+def assistant_provider() -> str:
+    """ASSISTANT_PROVIDER when its key is set, else the other one that has a key, else "" (also for "none")."""
+    preferred = settings.ASSISTANT_PROVIDER
+    if preferred not in PROVIDERS:
+        return ""
+    return next((p for p in sorted(PROVIDERS, key=lambda p: p != preferred) if secrets.get(PROVIDERS[p])), "")
+
+
 def assistant_enabled() -> bool:
-    return settings.ASSISTANT_PROVIDER == "anthropic" and bool(secrets.get("anthropic_api_key"))
+    return bool(assistant_provider())
 
 
 def get_assistant():
-    """ASSISTANT_PROVIDER: anthropic (Claude, needs a key)."""
+    if assistant_provider() == "groq":
+        from .groq import GroqAssistantClient
+
+        return GroqAssistantClient()
     return AssistantClient()
 
 
@@ -119,6 +135,24 @@ class AssistantClient:
         if response.stop_reason == "max_tokens":
             text += " …"
         return text, usage
+
+    def command(self, messages: list[dict], language: str) -> tuple[dict, Usage]:
+        """What the last message asks the app to do, as the fields of agent.SCHEMA."""
+        response, text, usage = self._create(
+            system=agent.SYSTEM.replace("{language}", MEETING_LANGUAGES[language]),
+            messages=messages,
+            max_tokens=settings.ASSISTANT_MAX_TOKENS,
+            output_format={"type": "json_schema", "schema": agent.SCHEMA},
+        )
+        if response.stop_reason != "end_turn":
+            raise ProviderRequestError("The assistant could not finish; please try again.")
+        try:
+            result = json.loads(text)
+            if set(result) != set(agent.SCHEMA["required"]):
+                raise ValueError("fields")
+        except (ValueError, TypeError) as exc:
+            raise ProviderRequestError("The AI answered in an unexpected format.") from exc
+        return result, usage
 
     def read_image(self, data: bytes, media_type: str, language: str) -> tuple[PhotoTranslation, Usage]:
         image = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": base64.standard_b64encode(data).decode()}}

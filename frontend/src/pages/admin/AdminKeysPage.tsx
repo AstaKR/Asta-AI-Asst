@@ -132,7 +132,7 @@ function KeyCard({ status, onChange, onError }: { status: ProviderKeyStatus; onC
             spellCheck={false}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder={status.name === "anthropic_api_key" ? "sk-ant-…" : "Paste the key"}
+            placeholder={status.name === "anthropic_api_key" ? "sk-ant-…" : status.name === "groq_api_key" ? "gsk_…" : "Paste the key"}
           />
           <div className="flex gap-2">
             <button className="btn-primary" disabled={!value.trim() || Boolean(busy)}>

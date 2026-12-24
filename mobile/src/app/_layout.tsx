@@ -7,6 +7,8 @@ import { Text, View } from "react-native";
 
 import { AuthProvider } from "../auth";
 import { Button, colors, fonts } from "../components/ui";
+import { RobotProvider } from "../robot/RobotProvider";
+import { RobotGuide } from "../robot/RobotGuide";
 
 /** expo-router shows this when any screen crashes, instead of closing the app. */
 export function ErrorBoundary({ retry }: { error: Error; retry: () => void }) {
@@ -27,6 +29,7 @@ export default function RootLayout() {
   if (!loaded && !failed) return <View style={{ flex: 1, backgroundColor: colors.canvas }} />;
   return (
     <AuthProvider>
+      <RobotProvider>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -54,6 +57,8 @@ export default function RootLayout() {
         <Stack.Screen name="meetings/[id]" options={{ title: "Meeting" }} />
         <Stack.Screen name="meetings/live" options={{ title: "Live meeting", headerBackVisible: false, gestureEnabled: false }} />
       </Stack>
+      <RobotGuide />
+      </RobotProvider>
     </AuthProvider>
   );
 }

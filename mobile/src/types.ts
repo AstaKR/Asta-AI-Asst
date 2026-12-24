@@ -5,6 +5,9 @@ export interface Preferences {
   voice: string;
   show_subtitles: boolean;
   original_voice_volume: number;
+  /** Missing on servers older than the robot assistant. */
+  assistant_robot?: boolean;
+  assistant_auto_call?: boolean;
 }
 
 export interface User {
@@ -235,7 +238,7 @@ export interface QuickResult {
 
 export interface AssistantConfig {
   enabled: boolean;
-  provider: "anthropic";
+  provider: "anthropic" | "groq";
   max_image_mb: number;
   daily_requests_per_user: number;
 }
@@ -244,6 +247,25 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
 }
+
+export type RobotScreen = "home" | "dial" | "contacts" | "translate" | "face" | "photo" | "meetings" | "new_meeting" | "settings" | "forwarding" | "how_it_works";
+
+/** Who to call and with which of my languages, as worked out by the server. */
+export interface RobotCall {
+  to: string;
+  contact: Contact | null;
+  spoken_language: string;
+  listen_language: string;
+  video: boolean;
+}
+
+/** What the robot does with a request. `auto_call` is true only when it may dial without a tap on Call. */
+export type RobotReply =
+  | { action: "answer"; say: string }
+  | { action: "open"; say: string; screen: RobotScreen }
+  | { action: "translate"; say: string; text: string; source_language: string; target_language: string }
+  | { action: "call"; say: string; call: RobotCall; auto_call: boolean }
+  | { action: "choose"; say: string; choices: RobotCall[]; auto_call: boolean };
 
 export interface PhotoTranslation {
   detected_language: string;
