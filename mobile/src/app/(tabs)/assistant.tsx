@@ -48,7 +48,7 @@ export default function AssistantScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.canvas }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 14, flexGrow: 1 }}>
-        {off ? <Banner tone="warn">The assistant is not configured on the server yet (ANTHROPIC_API_KEY).</Banner> : null}
+        {off ? <Banner tone="warn">The assistant is not configured on the server yet (an Anthropic or Groq API key).</Banner> : null}
         {error ? <Banner tone="danger">{error}</Banner> : null}
         <Pressable onPress={robot.tapMic} disabled={off || busy} accessibilityRole="button" accessibilityLabel={`Robot helper. ${MOOD_TEXT[robot.mood]}`}>
           {/* Unmounted when another tab is open, so only one 3D scene runs at a time. */}

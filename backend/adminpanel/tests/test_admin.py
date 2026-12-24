@@ -115,9 +115,18 @@ def test_overview_costs_and_counts():
     assert len(body["days"]) == 7
     today = body["days"][-1]
     # 1 h STT (₹30) + 10k translate (₹20) + 10k TTS (₹30) = ₹80; 1M Claude input tokens = $4 × 88 = ₹352
-    assert today["cost_inr"] == {"sarvam": 80.0, "claude": 352.0, "gemini": 0.0, "total": 432.0}
+    assert today["cost_inr"] == {"sarvam": 80.0, "claude": 352.0, "gemini": 0.0, "groq": 0.0, "total": 432.0}
     assert today["quick_translations"] == 1 and today["assistant_requests"] == 1 and today["stt_minutes"] == 60.0
     assert body["period_cost_inr"] == 432.0 and body["today"]["users_total"] == 1
+
+
+@pytest.mark.django_db
+def test_overview_prices_groq_requests_at_groq_rates():
+    admin, c = login("boss", staff=True)
+    AssistantUsage.objects.create(user=admin, kind="command", model="groq:openai/gpt-oss-120b", input_tokens=1_000_000, output_tokens=1_000_000)
+    today = c.get("/api/admin/overview/?days=7").json()["days"][-1]
+    assert today["cost_inr"]["claude"] == 0.0 and today["cost_inr"]["groq"] == 91.52  # ($0.33 + $0.71) x 88
+    assert today["assistant_requests"] == 1
 
 
 @pytest.mark.django_db

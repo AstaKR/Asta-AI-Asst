@@ -6,8 +6,9 @@ const SERIES = [
   { key: "sarvam", label: "Sarvam (speech + translation)", color: "var(--color-viz-1)" },
   { key: "claude", label: "Claude (assistant + photos)", color: "var(--color-viz-2)" },
   { key: "gemini", label: "Gemini (meeting notes)", color: "var(--color-viz-3)" },
+  { key: "groq", label: "Groq (assistant + photos)", color: "var(--color-viz-4)" },
 ] as const;
-const SHORT = { sarvam: "Sarvam", claude: "Claude", gemini: "Gemini" } as const;
+const SHORT = { sarvam: "Sarvam", claude: "Claude", gemini: "Gemini", groq: "Groq" } as const;
 
 const W = 720;
 const H = 240;

@@ -14,6 +14,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from assistant.groq import MODEL_PREFIX
 from assistant.models import AssistantUsage
 from billing.limits import plan_for, usage_for
 from billing.models import Plan, Subscription
@@ -26,7 +27,7 @@ from telephony.models import PhoneCall
 User = get_user_model()
 
 
-def estimate_inr(stt_seconds=0.0, translate_chars=0, tts_chars=0, input_tokens=0, output_tokens=0, gemini_input_tokens=0, gemini_output_tokens=0) -> dict:
+def estimate_inr(stt_seconds=0.0, translate_chars=0, tts_chars=0, input_tokens=0, output_tokens=0, gemini_input_tokens=0, gemini_output_tokens=0, groq_input_tokens=0, groq_output_tokens=0) -> dict:
     sarvam = (
         stt_seconds / 3600 * settings.COST_SARVAM_STT_INR_PER_HOUR
         + translate_chars / 10_000 * settings.COST_SARVAM_TRANSLATE_INR_PER_10K_CHARS
@@ -36,7 +37,9 @@ def estimate_inr(stt_seconds=0.0, translate_chars=0, tts_chars=0, input_tokens=0
     claude = claude_usd * settings.COST_USD_TO_INR
     gemini_usd = gemini_input_tokens / 1e6 * settings.COST_GEMINI_INPUT_USD_PER_MTOK + gemini_output_tokens / 1e6 * settings.COST_GEMINI_OUTPUT_USD_PER_MTOK
     gemini = gemini_usd * settings.COST_USD_TO_INR
-    return {"sarvam": round(sarvam, 2), "claude": round(claude, 2), "gemini": round(gemini, 2), "total": round(sarvam + claude + gemini, 2)}
+    groq_usd = groq_input_tokens / 1e6 * settings.COST_GROQ_INPUT_USD_PER_MTOK + groq_output_tokens / 1e6 * settings.COST_GROQ_OUTPUT_USD_PER_MTOK
+    groq = groq_usd * settings.COST_USD_TO_INR
+    return {"sarvam": round(sarvam, 2), "claude": round(claude, 2), "gemini": round(gemini, 2), "groq": round(groq, 2), "total": round(sarvam + claude + gemini + groq, 2)}
 
 
 def _by_day(qs, date_field: str, **aggs) -> dict:
@@ -56,9 +59,10 @@ class OverviewView(APIView):
         calls = _by_day(CallUsage.objects.filter(room__created_at__gte=since), "room__created_at", stt=Sum("stt_seconds"), tr=Sum("translate_chars"), tts=Sum("tts_chars"))
         meetings = _by_day(Meeting.objects.filter(created_at__gte=since), "created_at", stt=Sum("stt_seconds"), tr=Sum("translate_chars"), n=Count("id"))
         quick = _by_day(QuickUsage.objects.filter(created_at__gte=since), "created_at", stt=Sum("stt_seconds"), tr=Sum("translate_chars"), tts=Sum("tts_chars"), n=Count("id"))
-        claude = _by_day(
-            AssistantUsage.objects.filter(created_at__gte=since), "created_at", i=Sum("input_tokens"), o=Sum("output_tokens"), n=Count("id")
-        )
+        on_groq = Q(model__startswith=MODEL_PREFIX)
+        assistant = AssistantUsage.objects.filter(created_at__gte=since)
+        claude = _by_day(assistant.exclude(on_groq), "created_at", i=Sum("input_tokens"), o=Sum("output_tokens"), n=Count("id"))
+        groq = _by_day(assistant.filter(on_groq), "created_at", i=Sum("input_tokens"), o=Sum("output_tokens"), n=Count("id"))
         rooms = _by_day(CallRoom.objects.filter(created_at__gte=since, started_at__isnull=False), "created_at", n=Count("id"))
         users = _by_day(User.objects.filter(date_joined__gte=since), "date_joined", n=Count("id"))
         phones = _by_day(PhoneCall.objects.filter(created_at__gte=since), "created_at", n=Count("id"))
@@ -89,14 +93,14 @@ class OverviewView(APIView):
                     "calls": g(rooms, "n"),
                     "meetings": g(meetings, "n"),
                     "quick_translations": g(quick, "n"),
-                    "assistant_requests": g(claude, "n"),
+                    "assistant_requests": g(claude, "n") + g(groq, "n"),
                     "phone_calls": g(phones, "n"),
                     "new_users": g(users, "n"),
                     "stt_minutes": round(stt / 60, 1),
                     "translate_chars": tr,
                     "tts_chars": tts,
                     "cost_inr": estimate_inr(
-                        stt, tr, tts, g(claude, "i") + g(notes, "i"), g(claude, "o") + g(notes, "o"), g(gnotes, "i"), g(gnotes, "o")
+                        stt, tr, tts, g(claude, "i") + g(notes, "i"), g(claude, "o") + g(notes, "o"), g(gnotes, "i"), g(gnotes, "o"), g(groq, "i"), g(groq, "o")
                     ),
                 }
             )
@@ -130,6 +134,8 @@ class OverviewView(APIView):
                     "claude_output_usd_per_mtok": settings.COST_CLAUDE_OUTPUT_USD_PER_MTOK,
                     "gemini_input_usd_per_mtok": settings.COST_GEMINI_INPUT_USD_PER_MTOK,
                     "gemini_output_usd_per_mtok": settings.COST_GEMINI_OUTPUT_USD_PER_MTOK,
+                    "groq_input_usd_per_mtok": settings.COST_GROQ_INPUT_USD_PER_MTOK,
+                    "groq_output_usd_per_mtok": settings.COST_GROQ_OUTPUT_USD_PER_MTOK,
                     "usd_to_inr": settings.COST_USD_TO_INR,
                 },
             }

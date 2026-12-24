@@ -20,6 +20,7 @@ JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 @pytest.fixture(autouse=True)
 def _settings(settings):
     settings.ANTHROPIC_API_KEY = "test-anthropic"
+    settings.GROQ_API_KEY = ""
     settings.ASSISTANT_DAILY_REQUESTS_PER_USER = 100
     settings.ASSISTANT_DAILY_REQUESTS = 500
     cache.clear()

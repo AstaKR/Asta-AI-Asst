@@ -238,7 +238,7 @@ export interface QuickResult {
 
 export interface AssistantConfig {
   enabled: boolean;
-  provider: "anthropic";
+  provider: "anthropic" | "groq";
   max_image_mb: number;
   daily_requests_per_user: number;
 }

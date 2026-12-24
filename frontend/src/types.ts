@@ -244,6 +244,7 @@ export interface CostSplit {
   sarvam: number;
   claude: number;
   gemini: number;
+  groq: number;
   total: number;
 }
 

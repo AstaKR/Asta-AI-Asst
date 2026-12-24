@@ -16,7 +16,7 @@ from meetings.errors import ProviderError
 from meetings.languages import MEETING_LANGUAGES
 
 from . import agent, claude
-from .claude import assistant_enabled
+from .claude import assistant_enabled, assistant_provider
 from .models import AssistantUsage
 
 log = logging.getLogger(__name__)
@@ -79,7 +79,7 @@ class _AssistantView(APIView):
     def _guard(self, request):
         if not assistant_enabled():
             return Response(
-                {"detail": "The assistant is not configured on the server (ANTHROPIC_API_KEY).", "code": "not_configured"},
+                {"detail": "The assistant is not configured on the server (ANTHROPIC_API_KEY or GROQ_API_KEY).", "code": "not_configured"},
                 status=503,
             )
         if message := limit_reached(request.user):
@@ -104,7 +104,7 @@ class AssistantConfigView(APIView):
         return Response(
             {
                 "enabled": assistant_enabled(),
-                "provider": settings.ASSISTANT_PROVIDER,
+                "provider": assistant_provider() or settings.ASSISTANT_PROVIDER,
                 "max_image_mb": settings.ASSISTANT_MAX_IMAGE_MB,
                 "daily_requests_per_user": settings.ASSISTANT_DAILY_REQUESTS_PER_USER,
             }

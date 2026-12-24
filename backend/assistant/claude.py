@@ -72,12 +72,26 @@ class Usage:
     output_tokens: int
 
 
+PROVIDERS = {"anthropic": "anthropic_api_key", "groq": "groq_api_key"}
+
+
+def assistant_provider() -> str:
+    """ASSISTANT_PROVIDER when its key is set, else the other one that has a key, else "" (also for "none")."""
+    preferred = settings.ASSISTANT_PROVIDER
+    if preferred not in PROVIDERS:
+        return ""
+    return next((p for p in sorted(PROVIDERS, key=lambda p: p != preferred) if secrets.get(PROVIDERS[p])), "")
+
+
 def assistant_enabled() -> bool:
-    return settings.ASSISTANT_PROVIDER == "anthropic" and bool(secrets.get("anthropic_api_key"))
+    return bool(assistant_provider())
 
 
 def get_assistant():
-    """ASSISTANT_PROVIDER: anthropic (Claude, needs a key)."""
+    if assistant_provider() == "groq":
+        from .groq import GroqAssistantClient
+
+        return GroqAssistantClient()
     return AssistantClient()
 
 
