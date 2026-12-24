@@ -14,7 +14,7 @@ export default function ToolsScreen() {
       </View>
       <View style={{ flexDirection: "row", gap: 12, marginBottom: 20 }}>
         <Tile icon="camera" tone="warn" title="Photo" subtitle="Signs, menus, letters, screenshots" onPress={() => router.push("/photo")} />
-        <Tile icon="sparkles" tone="muted" title="Assistant" subtitle="Ask how to say anything" onPress={() => router.push("/assistant")} />
+        <Tile icon="sparkles" tone="muted" title="Robot helper" subtitle="Tell it to call, translate or open" onPress={() => router.push("/assistant")} />
       </View>
 
       <SectionHeader>Phone calls</SectionHeader>

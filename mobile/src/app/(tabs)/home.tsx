@@ -11,7 +11,7 @@ import { languageName } from "../../lib/languages";
 import type { Room } from "../../types";
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, updatePreferences } = useAuth();
   const prefs = user?.preferences;
   const [sel, setSel] = useState<LanguageSelection>({
     spoken_language: prefs?.spoken_language ?? "ta-IN",
@@ -38,7 +38,7 @@ export default function Home() {
     setError("");
     try {
       const room = await api.createRoom(sel, video);
-      void api.savePreferences({ spoken_language: sel.spoken_language, listen_language: sel.listen_language });
+      void updatePreferences({ spoken_language: sel.spoken_language, listen_language: sel.listen_language }).catch(() => undefined);
       router.push(`/call/${room.code}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not start the call");
@@ -107,7 +107,7 @@ export default function Home() {
           <QuickTile icon="camera" bg="mist" title="Photo" subtitle="Signs, menus, letters" onPress={() => router.push("/photo")} />
         </View>
         <View style={{ flexDirection: "row", gap: 12, marginBottom: 16 }}>
-          <QuickTile icon="sparkles" bg="mist" title="Assistant" subtitle="Ask how to say anything" onPress={() => router.push("/assistant" as never)} />
+          <QuickTile icon="sparkles" bg="mist" title="Robot helper" subtitle="Tell it to call, translate or open" onPress={() => router.push("/assistant" as never)} />
           <QuickTile icon="document-text" bg="butter" title="How it works" subtitle="See the live translation" onPress={() => router.push("/how-it-works" as never)} />
         </View>
 

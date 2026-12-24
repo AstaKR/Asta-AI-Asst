@@ -4,13 +4,12 @@ import { ScrollView, Switch, Text, View } from "react-native";
 
 import { ApiError, api, type LanguageSelection } from "../../api";
 import { useAuth } from "../../auth";
+import { OriginalVoicePicker } from "../../components/CallOptions";
 import { LanguagePicker } from "../../components/LanguagePicker";
 import { PlanCard } from "../../components/PlanCard";
 import { Banner, Button, Card, Field, ListItem, Muted, Screen, colors, styles } from "../../components/ui";
 import { getApiUrl } from "../../config";
 import type { UsageSummary } from "../../types";
-
-const VOLUMES = [0, 15, 30, 60];
 
 function PasswordCard() {
   const [open, setOpen] = useState(false);
@@ -155,12 +154,52 @@ function PhoneCard() {
   );
 }
 
+/** The robot helper: whether it is shown, and whether "call Ravi" dials without a tap on Call. */
+function RobotCard() {
+  const { user, updatePreferences } = useAuth();
+  const [error, setError] = useState("");
+  const prefs = user!.preferences;
+  const robot = prefs.assistant_robot ?? true;
+  const auto = prefs.assistant_auto_call ?? false;
+
+  async function change(next: { assistant_robot?: boolean; assistant_auto_call?: boolean }, before: typeof next) {
+    setError("");
+    try {
+      await updatePreferences(next);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not save");
+      void updatePreferences(before).catch(() => undefined); // show what the server still has
+    }
+  }
+
+  return (
+    <Card>
+      <Text style={styles.label}>Robot helper</Text>
+      {error ? <Banner tone="danger">{error}</Banner> : null}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <Text style={{ flex: 1, color: colors.ink }}>Show the robot on the app’s screens</Text>
+        <Switch accessibilityLabel="Show the robot" value={robot} onValueChange={(v) => void change({ assistant_robot: v }, { assistant_robot: robot })} trackColor={{ true: colors.brand }} />
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 14 }}>
+        <Text style={{ flex: 1, color: colors.ink }}>Call without asking</Text>
+        <Switch accessibilityLabel="Call without asking" value={auto} onValueChange={(v) => void change({ assistant_auto_call: v }, { assistant_auto_call: auto })} trackColor={{ true: colors.brand }} />
+      </View>
+      <Muted style={{ marginTop: 6 }}>
+        {auto ? "Say “call Ravi” and the call starts straight away. If more than one Ravi matches, the robot asks first." : "Say “call Ravi” and the robot fills in Dial. You press Call."}
+      </Muted>
+    </Card>
+  );
+}
+
 export default function Settings() {
-  const { user, refresh, signOut } = useAuth();
+  const { user, updatePreferences, signOut } = useAuth();
   const prefs = user!.preferences;
   const [name, setName] = useState(prefs.display_name);
-  const [sel, setSel] = useState<LanguageSelection>({ spoken_language: prefs.spoken_language, listen_language: prefs.listen_language });
-  const [volume, setVolume] = useState(prefs.original_voice_volume);
+  // Unsaved edits only: these can also change from the dialer or a call while this tab stays open.
+  const [selDraft, setSel] = useState<LanguageSelection | null>(null);
+  const [volumeDraft, setVolume] = useState<number | null>(null);
+  const sel = selDraft ?? { spoken_language: prefs.spoken_language, listen_language: prefs.listen_language };
+  const volume = volumeDraft ?? prefs.original_voice_volume;
   const [subtitles, setSubtitles] = useState(prefs.show_subtitles);
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [msg, setMsg] = useState("");
@@ -171,8 +210,9 @@ export default function Settings() {
 
   async function save() {
     try {
-      await api.savePreferences({ display_name: name, ...sel, original_voice_volume: volume, show_subtitles: subtitles });
-      await refresh();
+      await updatePreferences({ display_name: name, ...sel, original_voice_volume: volume, show_subtitles: subtitles });
+      setSel(null);
+      setVolume(null);
       setMsg("Saved");
     } catch (err) {
       setMsg(err instanceof ApiError ? err.message : "Could not save");
@@ -186,15 +226,13 @@ export default function Settings() {
         <EmailCard />
         <PhoneCard />
         <PasswordCard />
+        <RobotCard />
         {msg ? <Banner tone="info">{msg}</Banner> : null}
         <Card>
           <Field label="Name shown on calls" value={name} onChangeText={setName} maxLength={60} />
           <LanguagePicker value={sel} onChange={setSel} />
-          <Text style={[styles.label, { marginTop: 16 }]}>Other person’s original voice under the translation</Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {VOLUMES.map((v) => (
-              <Button key={v} label={v === 0 ? "Off" : `${v}%`} variant={v === volume ? "primary" : "secondary"} onPress={() => setVolume(v)} style={{ flex: 1, minHeight: 40 }} />
-            ))}
+          <View style={{ marginTop: 16 }}>
+            <OriginalVoicePicker value={volume} onChange={setVolume} />
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
             <Text style={styles.label}>Show live subtitles</Text>

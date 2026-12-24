@@ -13,6 +13,9 @@ class LanguagePreference(models.Model):
     show_subtitles = models.BooleanField(default=True)
     # 0-100: how loudly the other person's ORIGINAL voice plays under the translation.
     original_voice_volume = models.PositiveSmallIntegerField(default=15)
+    # The robot assistant: shown on the app's screens, and whether "call Ravi" dials without a tap on Call.
+    assistant_robot = models.BooleanField(default=True)
+    assistant_auto_call = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self) -> str:

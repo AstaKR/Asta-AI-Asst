@@ -115,6 +115,8 @@ class PreferenceSerializer(serializers.ModelSerializer):
             "voice",
             "show_subtitles",
             "original_voice_volume",
+            "assistant_robot",
+            "assistant_auto_call",
         ]
 
 

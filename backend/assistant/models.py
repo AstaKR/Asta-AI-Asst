@@ -8,6 +8,7 @@ class AssistantUsage(models.Model):
     class Kind(models.TextChoices):
         CHAT = "chat", "Chat"
         IMAGE = "image", "Photo translation"
+        COMMAND = "command", "Robot command"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="assistant_usage")
     kind = models.CharField(max_length=10, choices=Kind.choices)

@@ -14,6 +14,7 @@ import type {
   PhoneCall,
   PhoneConfig,
   PhotoTranslation,
+  RobotReply,
   Preferences,
   QuickResult,
   Room,
@@ -113,6 +114,9 @@ export const api = {
   room: (code: string) => request<Room | RoomPreview>(`/rooms/${encodeURIComponent(code)}/`),
   joinRoom: (code: string, sel: LanguageSelection) => request<Room>(`/rooms/${encodeURIComponent(code)}/join/`, "POST", sel),
   token: (code: string) => request<TokenResponse>(`/rooms/${encodeURIComponent(code)}/token/`, "POST"),
+  /** Change my own languages, before or during a call; the translator re-routes at once. */
+  changeLanguages: (code: string, sel: LanguageSelection) =>
+    request<Room & { live_update_applied: boolean }>(`/rooms/${encodeURIComponent(code)}/languages/`, "PATCH", sel),
   end: (code: string) => request<Room>(`/rooms/${encodeURIComponent(code)}/end/`, "POST"),
   usage: () => request<UsageSummary>("/usage/"),
 };
@@ -222,6 +226,8 @@ export const quickSpeakApi = {
 export const assistantApi = {
   config: () => request<AssistantConfig>("/assistant/config/"),
   chat: (messages: ChatMessage[], language: string) => request<{ reply: string }>("/assistant/chat/", "POST", { messages, language }),
+  /** One spoken or typed request to the robot -> the one action to perform. */
+  command: (messages: ChatMessage[], language: string) => request<RobotReply>("/assistant/command/", "POST", { messages, language }),
   image: (file: UploadFile, language: string, onProgress?: (f: number) => void) =>
     uploadWithProgress<PhotoTranslation>("/assistant/image/", { language }, file, onProgress, "image"),
 };

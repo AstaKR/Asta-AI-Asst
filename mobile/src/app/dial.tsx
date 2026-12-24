@@ -1,9 +1,10 @@
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 
-import { ApiError, api, contactsApi, directApi, phoneApi, type LanguageSelection } from "../api";
+import { ApiError, contactsApi, directApi, phoneApi, type LanguageSelection } from "../api";
 import { useAuth } from "../auth";
+import { LanguagePair, OriginalVoicePicker, useOriginalVoice } from "../components/CallOptions";
 import { ContactForm, type ContactDraft } from "../components/ContactForm";
 import { IncomingCalls } from "../components/IncomingCalls";
 import { Keypad } from "../components/Keypad";
@@ -12,7 +13,8 @@ import { Avatar, Banner, Card, Field, Icon, Muted, Screen, Sticker, colors, font
 import { NATIVE_NAMES } from "../lib/languages";
 import { SyncContacts } from "../components/SyncContacts";
 import { initialOf, matchContacts } from "../lib/smartDial";
-import type { Contact, DirectCall, PhoneCall, PhoneConfig } from "../types";
+import { useGuideTarget } from "../robot/guide";
+import type { Contact, DirectCall, PhoneCall, PhoneConfig, RobotCall } from "../types";
 
 type Tab = "keypad" | "contacts" | "recent";
 type Line = "app" | "phone";
@@ -86,7 +88,8 @@ function SmallRound({ icon, label, onPress, primary, disabled }: { icon: IconNam
 
 /** Dial: call a person on Asta Talk (free) from a keypad with smart contact matching, a phonebook and recent calls; or a normal phone number when a phone line is connected. */
 export default function DialScreen() {
-  const { user } = useAuth();
+  const { user, updatePreferences } = useAuth();
+  const [volume, setVolume] = useOriginalVoice();
   const prefs = user?.preferences;
 
   const [tab, setTab] = useState<Tab>("keypad");
@@ -108,6 +111,24 @@ export default function DialScreen() {
   const [typing, setTyping] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // The robot opens this screen with a person filled in ({call}) or on the phonebook ({tab}).
+  const scroller = useRef<ScrollViewInstance | null>(null);
+  const callButton = useGuideTarget("dial-call");
+  const { request } = useLocalSearchParams<{ request?: string }>();
+  const [handled, setHandled] = useState<string>();
+  if (request && request !== handled) {
+    setHandled(request);
+    const r = JSON.parse(request) as { tab?: Tab; call?: RobotCall };
+    setLine("app");
+    setError("");
+    setTab(r.tab ?? "keypad");
+    if (r.call) {
+      setPicked(r.call.contact);
+      setTo(r.call.to);
+      setSel({ spoken_language: r.call.spoken_language, listen_language: r.call.listen_language, voice: r.call.contact?.voice ?? prefs?.voice ?? "" });
+    }
+  }
 
   const loadContacts = useCallback(() => contactsApi.list().then(setContacts).catch(() => undefined), []);
   useFocusEffect(
@@ -142,7 +163,7 @@ export default function DialScreen() {
     setError("");
     try {
       const res = await directApi.call({ to: target.trim(), ...langs, video });
-      if (remember) void api.savePreferences({ spoken_language: langs.spoken_language, listen_language: langs.listen_language });
+      if (remember) void updatePreferences({ spoken_language: langs.spoken_language, listen_language: langs.listen_language }).catch(() => undefined);
       router.push(`/call/${res.room_code}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not place the call");
@@ -156,7 +177,7 @@ export default function DialScreen() {
     setError("");
     try {
       const res = await phoneApi.dial({ number: to, spoken_language: sel.spoken_language, listen_language: sel.listen_language, caller_language: callerLanguage });
-      void api.savePreferences({ spoken_language: sel.spoken_language, listen_language: sel.listen_language });
+      void updatePreferences({ spoken_language: sel.spoken_language, listen_language: sel.listen_language }).catch(() => undefined);
       router.push(`/call/${res.room_code}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not place the call");
@@ -258,22 +279,7 @@ export default function DialScreen() {
         <Keypad onKey={(k) => edit(to + k)} onBackspace={() => edit(to.slice(0, -1))} onClear={() => edit("")} />
 
         <View style={{ marginTop: 18, borderWidth: 2, borderStyle: "dashed", borderColor: colors.line, borderRadius: 16, paddingTop: 8, paddingBottom: 6 }}>
-          <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "center" }}>
-            <LanguageKnob label="I speak" value={sel.spoken_language} onChange={(c) => setSel({ ...sel, spoken_language: c })} />
-            {line === "app" ? (
-              <>
-                <Pressable
-                  onPress={() => setSel({ ...sel, spoken_language: sel.listen_language, listen_language: sel.spoken_language })}
-                  accessibilityRole="button"
-                  accessibilityLabel="Swap what I speak and hear"
-                  style={{ marginTop: 40, padding: 6 }}
-                >
-                  <Icon name="swap-horizontal" size={22} />
-                </Pressable>
-                <LanguageKnob label="I hear" value={sel.listen_language} onChange={(c) => setSel({ ...sel, listen_language: c })} />
-              </>
-            ) : null}
-          </View>
+          {line === "app" ? <LanguagePair value={sel} onChange={setSel} /> : <LanguageKnob label="I speak" value={sel.spoken_language} onChange={(c) => setSel({ ...sel, spoken_language: c })} />}
           {line === "phone" ? (
             <View style={{ paddingHorizontal: 10, paddingBottom: 6 }}>
               <Text style={[styles.label, { marginTop: 4 }]}>They speak</Text>
@@ -290,6 +296,9 @@ export default function DialScreen() {
               <Muted style={{ marginTop: 6, fontSize: 12 }}>They hear a short notice that the call is translated by AI.</Muted>
             </View>
           ) : null}
+          <View style={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: 6 }}>
+            <OriginalVoicePicker value={volume} onChange={setVolume} />
+          </View>
           {picked && changed ? (
             <Pressable onPress={() => void rememberFor(picked)} accessibilityRole="button" style={{ alignSelf: "center", marginTop: 2, marginBottom: 4 }}>
               <Text style={{ color: colors.brand, fontFamily: fonts.sansBold, textDecorationLine: "underline" }}>Remember these for {picked.name}</Text>
@@ -303,6 +312,7 @@ export default function DialScreen() {
           ) : (
             <View style={{ width: 56 }} />
           )}
+          <View ref={callButton} collapsable={false}>
           <RoundButton
             label={busy ? "Calling…" : "Call"}
             icon="call"
@@ -310,6 +320,7 @@ export default function DialScreen() {
             onPress={() => (line === "app" ? void place(to, sel, false, !picked) : void placePhone())}
             disabled={busy || (line === "app" ? !to.trim() : !phoneReady || phoneDigits < 10)}
           />
+          </View>
           {line === "app" ? (
             <RoundButton label="Save" icon="person-add" onPress={() => openNew({ target: to.trim(), spoken_language: sel.spoken_language, listen_language: sel.listen_language })} disabled={!canSave} />
           ) : (
@@ -496,7 +507,7 @@ export default function DialScreen() {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>
+      <ScrollView ref={scroller} onContentSizeChange={() => handled && tab === "keypad" && picked && scroller.current?.scrollToEnd({ animated: true })} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>
         <IncomingCalls phoneEnabled={false} />
         <Pressable onPress={() => router.push("/how-it-works" as never)} accessibilityRole="link" accessibilityLabel="How it works" style={{ alignSelf: "flex-end", marginBottom: 10 }}>
           <Sticker bg={colors.surface} radius={999} offset={2} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 5 }}>
