@@ -6,7 +6,7 @@ import { ApiError, directApi, phoneApi } from "../api";
 import { useAuth } from "../auth";
 import { NATIVE_NAMES } from "../lib/languages";
 import type { DirectCall, PhoneCall } from "../types";
-import { Banner, Button, Card, Muted, colors, styles, Icon } from "./ui";
+import { Avatar, Banner, Button, Muted, colors, styles, Icon } from "./ui";
 
 const POLL_MS = 3000;
 
@@ -20,10 +20,12 @@ type Ringing = { kind: "phone"; call: PhoneCall } | { kind: "app"; call: DirectC
 export function IncomingCalls({ phoneEnabled }: { phoneEnabled: boolean }) {
   const { user } = useAuth();
   const [ringing, setRinging] = useState<Ringing[]>([]);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   useFocusEffect(
     useCallback(() => {
+      if (pending) return;
       let alive = true;
       let wasRinging = false;
       const tick = async () => {
@@ -44,10 +46,11 @@ export function IncomingCalls({ phoneEnabled }: { phoneEnabled: boolean }) {
         clearInterval(id);
         Vibration.cancel();
       };
-    }, [phoneEnabled]),
+    }, [phoneEnabled, pending]),
   );
 
   async function answer(r: Ringing) {
+    setPending(true);
     setError("");
     try {
       if (r.kind === "app") {
@@ -59,12 +62,22 @@ export function IncomingCalls({ phoneEnabled }: { phoneEnabled: boolean }) {
       router.push(`/call/${r.call.room_code}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not answer");
+    } finally {
+      setPending(false);
     }
   }
 
   async function decline(r: Ringing) {
-    setRinging((list) => list.filter((x) => x.call.id !== r.call.id));
-    await (r.kind === "app" ? directApi.decline(r.call.id) : phoneApi.decline(r.call.id)).catch(() => undefined);
+    setPending(true);
+    setError("");
+    try {
+      await (r.kind === "app" ? directApi.decline(r.call.id) : phoneApi.decline(r.call.id));
+      setRinging(list => list.filter(x => x.call.id !== r.call.id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not decline. Try again.");
+    } finally {
+      setPending(false);
+    }
   }
 
   if (!ringing.length && !error) return null;
@@ -72,7 +85,10 @@ export function IncomingCalls({ phoneEnabled }: { phoneEnabled: boolean }) {
     <View>
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {ringing.map((r) => (
-        <Card key={r.call.id} style={{ backgroundColor: colors.accentSoft, borderColor: colors.accent }}>
+        <View key={r.call.id} accessibilityLiveRegion="polite" style={{alignItems:"center",paddingVertical:22,marginBottom:14,borderBottomWidth:1,borderColor:colors.line}}>
+          <View style={{borderRadius:48,backgroundColor:colors.accentSoft,padding:9,marginBottom:12}}>
+            <Avatar name={r.kind === "app" ? r.call.other_name : r.call.remote_number || "?"} size={64}/>
+          </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
             <Icon name={r.kind === "app" && r.call.video ? "videocam" : "call"} size={18} color={colors.accent} />
             <Text style={[styles.label, { color: colors.accent, marginBottom: 0 }]}>
@@ -84,7 +100,7 @@ export function IncomingCalls({ phoneEnabled }: { phoneEnabled: boolean }) {
               <Text style={{ fontSize: 22, fontWeight: "700", color: colors.ink }}>{r.call.other_name}</Text>
               <Muted>
                 @{r.call.other_username}
-                {r.call.other_language ? ` · speaks ${NATIVE_NAMES[r.call.other_language] ?? r.call.other_language}` : ""} · translated by AI
+                {r.call.other_language ? ` · speaks ${NATIVE_NAMES[r.call.other_language] ?? r.call.other_language}` : ""}
               </Muted>
             </>
           ) : (
@@ -93,11 +109,11 @@ export function IncomingCalls({ phoneEnabled }: { phoneEnabled: boolean }) {
               <Muted>{r.call.line_number ? `To ${r.call.line_number} · ` : ""}translated by AI when you answer</Muted>
             </>
           )}
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-            <Button label="Decline" icon="close" variant="danger" onPress={() => void decline(r)} style={{ flex: 1 }} />
-            <Button label="Answer" icon="call" onPress={() => void answer(r)} style={{ flex: 1 }} />
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 16, alignSelf:"stretch" }}>
+            <Button disabled={pending} label="Decline" icon="close" variant="danger" onPress={() => void decline(r)} style={{ flex: 1 }} />
+            <Button disabled={pending} label="Answer" icon={r.kind === "app" && r.call.video ? "videocam" : "call"} onPress={() => void answer(r)} style={{ flex: 1 }} />
           </View>
-        </Card>
+        </View>
       ))}
     </View>
   );

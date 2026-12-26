@@ -1,16 +1,31 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { ScrollView, Switch, Text, View } from "react-native";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 
 import { ApiError, api, type LanguageSelection } from "../../api";
 import { useAuth } from "../../auth";
-import { LanguagePicker } from "../../components/LanguagePicker";
+import { LANGUAGE_NAMES } from "../../lib/languages";
 import { PlanCard } from "../../components/PlanCard";
-import { Banner, Button, Card, Field, ListItem, Muted, Screen, colors, styles } from "../../components/ui";
+import { Banner, Button, Field, ListItem, Muted, Screen, colors, styles } from "../../components/ui";
 import { getApiUrl } from "../../config";
 import type { UsageSummary } from "../../types";
 
-const VOLUMES = [0, 15, 30, 60];
+const sections = ["Profile", "Voice", "Security", "Usage"] as const;
+type Section = typeof sections[number];
+
+function Choices({title, options, value, change}: {title:string; options:Record<string,string>; value:string; change:(key:string)=>void}) {
+  return <View style={{marginBottom:18}}>
+    <Text style={styles.label}>{title}</Text>
+    <View style={{flexDirection:"row", flexWrap:"wrap", gap:6}}>
+      {Object.entries(options).map(([key,label]) => (
+        <Pressable key={key} accessibilityRole="radio" accessibilityState={{selected:value === key}}
+          onPress={() => change(key)} style={{minHeight:44,justifyContent:"center",paddingHorizontal:13,borderRadius:22,backgroundColor:key === value ? colors.brand : colors.subtle}}>
+          <Text style={{fontWeight:"600",color:key === value ? "#fff" : colors.ink}}>{label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  </View>;
+}
 
 function PasswordCard() {
   const [open, setOpen] = useState(false);
@@ -37,7 +52,7 @@ function PasswordCard() {
   }
 
   return (
-    <Card>
+    <View style={{paddingVertical:18,borderTopWidth:1,borderColor:colors.line}}>
       <Text style={styles.label}>Password</Text>
       {msg ? <Muted style={{ marginBottom: 8 }}>{msg}</Muted> : null}
       {error ? <Banner tone="danger">{error}</Banner> : null}
@@ -48,10 +63,10 @@ function PasswordCard() {
           <Field label="Current password" secureTextEntry autoCapitalize="none" autoComplete="current-password" value={oldPassword} onChangeText={setOldPassword} maxLength={128} />
           <Field label="New password (8+ characters)" secureTextEntry autoCapitalize="none" autoComplete="new-password" value={newPassword} onChangeText={setNewPassword} maxLength={128} />
           <Button label="Save password" busy={busy} disabled={!oldPassword || newPassword.length < 8} onPress={submit} />
-          <Button label="Cancel" variant="secondary" onPress={() => { setOpen(false); setError(""); }} style={{ marginTop: 10 }} />
+          <Button label="Cancel" variant="secondary" onPress={() => { setOpen(false); setOldPassword(""); setNewPassword(""); setError(""); }} style={{ marginTop: 10 }} />
         </>
       )}
-    </Card>
+    </View>
   );
 }
 
@@ -77,7 +92,7 @@ function EmailCard() {
   }
 
   return (
-    <Card>
+    <View style={{paddingVertical:18,borderTopWidth:1,borderColor:colors.line}}>
       <Text style={styles.label}>Email</Text>
       <Muted style={{ marginBottom: 12 }}>Confirm your email so you can reset a forgotten password. We send a code to it.</Muted>
       {error ? <Banner tone="danger">{error}</Banner> : null}
@@ -117,10 +132,10 @@ function EmailCard() {
               }, "Could not verify the code")
             }
           />
-          <Button label="Change email" variant="secondary" onPress={() => setSentTo("")} style={{ marginTop: 10 }} />
+          <Button label="Change email" variant="secondary" onPress={() => { setSentTo(""); setCode(""); setError(""); }} style={{ marginTop: 10 }} />
         </>
       )}
-    </Card>
+    </View>
   );
 }
 
@@ -144,14 +159,14 @@ function PhoneCard() {
   }
 
   return (
-    <Card>
+    <View style={{paddingVertical:18,borderTopWidth:1,borderColor:colors.line}}>
       <Text style={styles.label}>Mobile number</Text>
       <Muted style={{ marginBottom: 8 }}>Save your number so people can call you on Asta Talk by dialling it. The first account to save a number keeps it.</Muted>
       {error ? <Banner tone="danger">{error}</Banner> : null}
       <Field label="Mobile number" keyboardType="phone-pad" autoComplete="tel" value={number} onChangeText={setNumber} maxLength={20} placeholder="98765 43210" />
-      <Button label="Save number" busy={busy} disabled={number.trim().length < 8} onPress={() => run(() => api.savePhone(number.trim()), "Could not save the number")} />
+      <Button label="Save number" busy={busy} disabled={number.trim().length < 8 || number.trim() === user?.phone_number} onPress={() => run(() => api.savePhone(number.trim()), "Could not save the number")} />
       {user?.phone_number ? <Button label="Remove" variant="secondary" onPress={() => run(() => api.removePhone(), "Could not remove the number")} style={{ marginTop: 10 }} /> : null}
-    </Card>
+    </View>
   );
 }
 
@@ -159,51 +174,88 @@ export default function Settings() {
   const { user, refresh, signOut } = useAuth();
   const prefs = user!.preferences;
   const [name, setName] = useState(prefs.display_name);
-  const [sel, setSel] = useState<LanguageSelection>({ spoken_language: prefs.spoken_language, listen_language: prefs.listen_language });
+  const [sel, setSel] = useState<LanguageSelection>({ spoken_language: prefs.spoken_language, listen_language: prefs.listen_language, voice: prefs.voice });
   const [volume, setVolume] = useState(prefs.original_voice_volume);
   const [subtitles, setSubtitles] = useState(prefs.show_subtitles);
-  const [usage, setUsage] = useState<UsageSummary | null>(null);
-  const [msg, setMsg] = useState("");
+  const [usage, setUsage] = useState<UsageSummary | null>();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [section,setSection] = useState<Section>("Profile");
+  const [voices,setVoices] = useState<string[]>([]);
+  const [saving,setSaving] = useState(false);
+  const [result,setResult] = useState<{section:Section; message:string; failed:boolean}>();
+  const profileDirty = name !== prefs.display_name;
+  const voiceDirty = sel.spoken_language !== prefs.spoken_language || sel.listen_language !== prefs.listen_language ||
+    sel.voice !== prefs.voice || volume !== prefs.original_voice_volume || subtitles !== prefs.show_subtitles;
 
   useEffect(() => {
-    api.usage().then(setUsage).catch(() => undefined);
+    api.usage().then(setUsage).catch(() => setUsage(null));
+    api.config().then(data => setVoices(data.voices)).catch(() => undefined);
   }, []);
 
   async function save() {
+    if (saving) return;
+    setSaving(true);
+    setResult(undefined);
     try {
-      await api.savePreferences({ display_name: name, ...sel, original_voice_volume: volume, show_subtitles: subtitles });
+      const updated = await api.savePreferences(section === "Profile" ? {display_name:name.trim()} :
+        {...sel, original_voice_volume:volume, show_subtitles:subtitles});
+      if (section === "Profile") setName(updated.display_name);
       await refresh();
-      setMsg("Saved");
+      setResult({section, message:"Saved", failed:false});
     } catch (err) {
-      setMsg(err instanceof ApiError ? err.message : "Could not save");
+      setResult({section, message:err instanceof ApiError ? err.message : "Could not save", failed:true});
+    } finally {
+      setSaving(false);
     }
   }
 
+  function actions(id: Section, dirty: boolean) {
+    return <View style={{gap:10,marginVertical:14}}>
+      {result?.section === id && (result.failed || !dirty) && <Banner tone={result.failed ? "danger" : "info"}>{result.message}</Banner>}
+      <Button label={id === "Profile" ? "Save name" : "Save preferences"} busy={saving} disabled={!dirty} onPress={save}/>
+    </View>;
+  }
+
+  const label = prefs.display_name || user!.username;
   return (
     <Screen>
-      <ScrollView>
-        <PlanCard />
-        <EmailCard />
-        <PhoneCard />
-        <PasswordCard />
-        {msg ? <Banner tone="info">{msg}</Banner> : null}
-        <Card>
-          <Field label="Name shown on calls" value={name} onChangeText={setName} maxLength={60} />
-          <LanguagePicker value={sel} onChange={setSel} />
-          <Text style={[styles.label, { marginTop: 16 }]}>Other person’s original voice under the translation</Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {VOLUMES.map((v) => (
-              <Button key={v} label={v === 0 ? "Off" : `${v}%`} variant={v === volume ? "primary" : "secondary"} onPress={() => setVolume(v)} style={{ flex: 1, minHeight: 40 }} />
-            ))}
-          </View>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:12,marginBottom:14}}>
+        <View style={{width:48,height:48,borderRadius:24,backgroundColor:colors.brand,alignItems:"center",justifyContent:"center"}}>
+          <Text style={{color:"#fff",fontWeight:"700",fontSize:21}}>{Array.from(label)[0]?.toUpperCase()}</Text>
+        </View>
+        <View style={{flex:1}}>
+          <Text numberOfLines={1} style={{fontSize:19,fontWeight:"700",color:colors.ink}}>{label}</Text>
+          <Text numberOfLines={1} style={styles.muted}>@{user!.username}</Text>
+        </View>
+      </View>
+      <View accessibilityRole="tablist" style={{flexDirection:"row",borderBottomWidth:1,borderColor:colors.line}}>
+        {sections.map(id => <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:id === section}}
+          onPress={() => { scroll.current?.scrollTo({y:0, animated:false}); setSection(id); }} style={{flex:1,minHeight:46,alignItems:"center",justifyContent:"center",borderBottomWidth:2,borderBottomColor:id === section ? colors.brand : "transparent"}}>
+          <Text style={{fontWeight:"700",fontSize:13,color:id === section ? colors.brand : colors.muted}}>{id}{(id === "Profile" && profileDirty || id === "Voice" && voiceDirty) ? " •" : ""}</Text>
+        </Pressable>)}
+      </View>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom:32}}>
+        <View style={{display:section === "Profile" ? "flex" : "none",paddingTop:18}}>
+          <Field label="Name shown on calls" value={name} editable={!saving} onChangeText={setName} maxLength={60} />
+          {actions("Profile",profileDirty)}
+          <PhoneCard key={user?.phone_number ?? "none"}/>
+        </View>
+        <View style={{display:section === "Voice" ? "flex" : "none",paddingTop:18}}>
+          <Choices title="I speak" options={LANGUAGE_NAMES} value={sel.spoken_language} change={spoken_language => setSel({...sel,spoken_language})}/>
+          <Choices title="I hear translations in" options={LANGUAGE_NAMES} value={sel.listen_language} change={listen_language => setSel({...sel,listen_language})}/>
+          <Choices title="My translated voice" options={Object.fromEntries(["",...new Set([...voices,prefs.voice])].map(v => [v,v ? v[0].toUpperCase()+v.slice(1) : "Default"]))} value={sel.voice ?? ""} change={voice => setSel({...sel,voice})}/>
+          <Choices title="Original voice under translation" options={Object.fromEntries([0,15,30,60,100,prefs.original_voice_volume].map(v => [v,v ? v+"%" : "Off"]))} value={String(volume)} change={v => setVolume(Number(v))}/>
+          <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
             <Text style={styles.label}>Show live subtitles</Text>
-            <Switch value={subtitles} onValueChange={setSubtitles} trackColor={{ true: colors.brand }} />
+            <Switch accessibilityLabel="Show live subtitles" value={subtitles} onValueChange={setSubtitles} trackColor={{true:colors.brand}}/>
           </View>
-          <Button label="Save" onPress={save} style={{ marginTop: 14 }} />
-        </Card>
+          {actions("Voice",voiceDirty)}
+        </View>
+        <View style={{display:section === "Usage" ? "flex" : "none",paddingTop:18}}>
+        <PlanCard />
+        {!usage && <Muted>{usage === undefined ? "Loading usage…" : "Usage is unavailable."}</Muted>}
         {usage && (
-          <Card>
+          <View style={{paddingVertical:18,borderTopWidth:1,borderColor:colors.line}}>
             <Text style={styles.label}>Today’s usage (whole service)</Text>
             <Muted>
               Call time {Math.round(usage.today.call_seconds / 60)} / {Math.round(usage.daily_limits.call_seconds / 60)} min{"\n"}
@@ -214,9 +266,12 @@ export default function Settings() {
             <Muted style={{ marginTop: 8 }}>
               Your calls: {usage.mine.calls} · {Math.round(usage.mine.call_seconds / 60)} min
             </Muted>
-          </Card>
+          </View>
         )}
-        <Card>
+        </View>
+        <View style={{display:section === "Security" ? "flex" : "none"}}>
+          <EmailCard/>
+          <PasswordCard/>
           <ListItem
             icon="server-outline"
             title="Server settings"
@@ -224,7 +279,6 @@ export default function Settings() {
             onPress={() => router.push("/server")}
             last
           />
-        </Card>
         <Button
           label="Sign out"
           variant="secondary"
@@ -234,8 +288,9 @@ export default function Settings() {
           }}
         />
         <Muted style={{ marginTop: 14, textAlign: "center" }}>
-          AI translations can contain mistakes. Calls are not recorded unless every participant chooses to save the transcript.
+          AI translations can contain mistakes. Saving a call requires everyone’s consent.
         </Muted>
+        </View>
       </ScrollView>
     </Screen>
   );

@@ -4,20 +4,25 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, api, phoneApi, type LanguageSelection } from "../../api";
 import { useAuth } from "../../auth";
+import { AstaBot } from "../../components/AstaBot";
 import { IncomingCalls } from "../../components/IncomingCalls";
 import { LanguagePicker } from "../../components/LanguagePicker";
-import { Banner, Button, Card, Field, ListItem, Muted, QuickTile, Screen, SectionHeader, colors, fonts } from "../../components/ui";
+import { Banner, Button, Field, ListItem, Muted, Icon, Screen, SectionHeader, colors, fonts } from "../../components/ui";
 import { languageName } from "../../lib/languages";
 import type { Room } from "../../types";
 
 export default function Home() {
   const { user } = useAuth();
   const prefs = user?.preferences;
-  const [sel, setSel] = useState<LanguageSelection>({
+  const defaults: LanguageSelection = {
     spoken_language: prefs?.spoken_language ?? "ta-IN",
     listen_language: prefs?.listen_language ?? "ta-IN",
     voice: prefs?.voice ?? "",
-  });
+  };
+  const [override, setOverride] = useState<{source: typeof prefs; value: LanguageSelection}>();
+  const sel = override && override.source === prefs ? override.value : defaults;
+  const [languagesOpen, setLanguagesOpen] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [code, setCode] = useState("");
   const [rooms, setRooms] = useState<Room[]>([]);
   const [error, setError] = useState("");
@@ -62,59 +67,88 @@ export default function Home() {
     }
   }
 
-  const name = user.preferences.display_name || user.phone_number || "";
+  const name = user.preferences.display_name || user.username;
+  const greeting = sel.spoken_language === "ta-IN" ? "வணக்கம்" : sel.spoken_language === "hi-IN" ? "नमस्ते" : "Hello";
   return (
     <Screen style={{ padding: 0 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-        <Text style={{ fontSize: 32, fontFamily: fonts.displayBlack, color: colors.ink, lineHeight: 38 }}>Hello{name ? `, ${name.split(" ")[0]}` : ""}.</Text>
-        <Muted style={{ marginBottom: 16 }}>Talk to anyone in Tamil, Hindi or English — translated live.</Muted>
+        <Pressable accessibilityRole="button" accessibilityLabel="Open Asta assistant" onPress={() => router.push("/assistant" as never)}
+          style={{ flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 20 }}>
+          <AstaBot />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 24, fontFamily: fonts.display, color: colors.ink }}>{greeting}{name ? `, ${name.split(" ")[0]}` : ""}</Text>
+            <Muted>Open Asta assistant</Muted>
+          </View>
+          <Icon name="arrow-forward" color={colors.brand} />
+        </Pressable>
         {error ? <Banner tone="danger">{error}</Banner> : null}
-        {!user.phone_number ? (
-          <Pressable onPress={() => router.push("/settings")}>
-            <Banner tone="info">Add your mobile number so friends can call you. Tap to add it.</Banner>
-          </Pressable>
-        ) : null}
         <IncomingCalls phoneEnabled={phoneEnabled} />
 
-        <Card>
-          <LanguagePicker value={sel} onChange={setSel} />
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
-            <Button label="Voice call" icon="call" onPress={() => void start()} busy={busy} style={{ flex: 1 }} />
-            <Button label="Video call" icon="videocam" variant="secondary" onPress={() => void start(true)} disabled={busy} style={{ flex: 1 }} />
+        <View style={{marginBottom:20}}>
+          <View style={{ flexDirection: "row", padding: 4, backgroundColor: colors.subtle, borderRadius: 14, marginBottom: 18 }}>
+            {["New call", "Join with code"].map((label, index) => {
+              const active = joining === (index === 1);
+              return (
+                <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: active }}
+                  disabled={busy} onPress={() => { setJoining(index === 1); setError(""); }}
+                  style={{ flex: 1, minHeight: 46, alignItems: "center", justifyContent: "center", borderRadius: 11, backgroundColor: active ? colors.surface : "transparent" }}>
+                  <Text style={{ fontFamily: fonts.sansBold, color: active ? colors.brand : colors.muted }}>{label}</Text>
+                </Pressable>
+              );
+            })}
           </View>
-        </Card>
+          <Pressable accessibilityRole="button" accessibilityState={{expanded:languagesOpen}} disabled={busy}
+            onPress={() => setLanguagesOpen(!languagesOpen)}
+            style={{flexDirection:"row",alignItems:"center",minHeight:48,gap:8}}>
+            <Icon name="language" color={colors.brand} size={22} />
+            <Text style={{flex:1,color:colors.ink,fontFamily:fonts.sansBold}}>
+              {languageName(sel.spoken_language)}{sel.listen_language !== sel.spoken_language ? " → " + languageName(sel.listen_language) : ""}
+            </Text>
+            <Text style={{color:colors.brand}}>{languagesOpen ? "Done" : "Change language"}</Text>
+            <Icon name={languagesOpen ? "chevron-up" : "chevron-down"} color={colors.brand} size={16} />
+          </Pressable>
+          {languagesOpen && <LanguagePicker value={sel} onChange={value => { setOverride({source:prefs, value}); setLanguagesOpen(false); }} />}
+          {!joining ? (
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+              <Button label="Voice call" icon="call" onPress={() => void start()} busy={busy} style={{ flex: 1 }} />
+              <Button label="Video call" icon="videocam" variant="secondary" onPress={() => void start(true)} disabled={busy} style={{ flex: 1 }} />
+            </View>
+          ) : (
+            <View style={{ marginTop: 14 }}>
+              <Field
+                label="Join with an invite code"
+                placeholder="ABCD2345"
+                autoCapitalize="characters"
+                value={code}
+                onChangeText={setCode}
+                maxLength={12}
+                style={{ letterSpacing: 3, fontFamily: fonts.sansBold }}
+              />
+              <Button label="Join call" icon="enter-outline" onPress={join} disabled={!/[a-z0-9]/i.test(code)} busy={busy} />
+            </View>
+          )}
+        </View>
 
-        <Card>
-          <Field
-            label="Join with an invite code"
-            placeholder="ABCD2345"
-            autoCapitalize="characters"
-            value={code}
-            onChangeText={setCode}
-            maxLength={12}
-            style={{ letterSpacing: 3, fontFamily: fonts.sansBold }}
-          />
-          <Button label="Join call" icon="enter-outline" variant="secondary" onPress={join} disabled={!code.trim() || busy} />
-        </Card>
+        <View style={{ flexDirection: "row", marginBottom: 14 }}>
+          {([
+            ["keypad", "Dial", "/dial", "#e1e8ff", "#364dc6"], ["people", "Face to face", "/face", "#ffe4d3", "#ae4623"],
+            ["language", "Translate", "/translate", "#cdf3ea", "#126557"], ["camera", "Photo", "/photo", "#ede4ff", "#6a38b0"],
+          ] as const).map(([icon, label, path, fill, ink]) => (
+            <Pressable key={path} accessibilityRole="button" onPress={() => router.push(path)}
+              style={{ flex: 1, alignItems: "center", gap: 7, paddingVertical: 8 }}>
+              <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: fill }}>
+                <Icon name={icon} size={22} color={ink} />
+              </View>
+              <Text style={{ fontSize: 13, textAlign:"center", color: colors.ink, fontFamily: fonts.sansBold }}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
 
-        <SectionHeader>What would you like to do?</SectionHeader>
-        <View style={{ flexDirection: "row", gap: 12, marginBottom: 12 }}>
-          <QuickTile icon="keypad" bg="saffron" title="Dial" subtitle="Call a friend or a number" onPress={() => router.push("/dial")} />
-          <QuickTile icon="people" bg="butter" title="Face to face" subtitle="One phone, two people" onPress={() => router.push("/face")} />
-        </View>
-        <View style={{ flexDirection: "row", gap: 12, marginBottom: 12 }}>
-          <QuickTile icon="flash" bg="blush" title="Instant" subtitle="Type or speak a phrase" onPress={() => router.push("/translate")} />
-          <QuickTile icon="camera" bg="mist" title="Photo" subtitle="Signs, menus, letters" onPress={() => router.push("/photo")} />
-        </View>
-        <View style={{ flexDirection: "row", gap: 12, marginBottom: 16 }}>
-          <QuickTile icon="sparkles" bg="mist" title="Assistant" subtitle="Ask how to say anything" onPress={() => router.push("/assistant" as never)} />
-          <QuickTile icon="document-text" bg="butter" title="How it works" subtitle="See the live translation" onPress={() => router.push("/how-it-works" as never)} />
-        </View>
 
         {rooms.length > 0 && (
           <>
             <SectionHeader>Recent calls</SectionHeader>
-            <Card style={{ paddingVertical: 4 }}>
+            <View style={{ paddingVertical: 4 }}>
               {rooms.slice(0, 8).map((room, i, list) => {
                 const other = room.participants.find((p) => !p.is_you);
                 const ended = room.status === "ended";
@@ -133,9 +167,11 @@ export default function Home() {
                   />
                 );
               })}
-            </Card>
+            </View>
           </>
         )}
+        {!user.phone_number && <ListItem icon="call-outline" title="Add a mobile number" subtitle="Let friends find you by number" onPress={() => router.push("/settings")} />}
+        <ListItem icon="help-circle-outline" title="How it works" onPress={() => router.push("/how-it-works" as never)} />
       </ScrollView>
     </Screen>
   );

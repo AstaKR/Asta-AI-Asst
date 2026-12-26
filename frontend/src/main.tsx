@@ -71,7 +71,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/translate" element={guard(<TranslatePage />)} />
           <Route path="/dial" element={guard(<DialPage />)} />
           <Route path="/business" element={guard(<BusinessPage />)} />
-          <Route path="/counter" element={<CounterPage />} />
+          <Route path="/counter" element={<Suspense fallback={<main role="status" className="p-10 text-center">Opening counter…</main>}><CounterPage /></Suspense>} />
           <Route path="/face" element={guard(<FaceToFacePage />)} />
           <Route path="/meetings" element={guard(<MeetingsPage />)} />
           <Route path="/meetings/new" element={guard(<NewMeetingPage />)} />

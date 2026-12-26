@@ -8,6 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import PhoneNumber
+from calls import direct
 from calls.models import CallRoom, DirectCall
 
 User = get_user_model()
@@ -139,3 +140,23 @@ def test_room_cannot_be_joined_by_code(asha, ravi):
     call = dial(asha).json()
     res = login("mallory").post(f"/api/rooms/{call['room_code']}/join/", LANGS, format="json")
     assert res.status_code == 410
+
+
+def test_stale_timeout_cannot_close_answered_room(asha, ravi):
+    data = dial(asha).json()
+    stale = DirectCall.objects.select_related("room").get(pk=data["id"])
+    assert ravi.post(f"/api/direct/calls/{stale.pk}/answer/", {}, format="json").status_code == 200
+    assert not direct._finish(stale, DirectCall.Status.MISSED, "not_answered")
+    assert stale.status == DirectCall.Status.ANSWERED
+    assert not stale.room.is_ended
+
+
+def test_stale_answer_cannot_revive_cancelled_call(asha, ravi):
+    data = dial(asha).json()
+    stale = DirectCall.objects.select_related("room", "callee").get(pk=data["id"])
+    asha.post(f"/api/direct/calls/{stale.pk}/decline/")
+    with pytest.raises(direct.DirectError, match="no longer ringing"):
+        direct.answer(stale, stale.callee, spoken=None, listen=None)
+    stale.refresh_from_db()
+    assert stale.status == DirectCall.Status.CANCELLED
+    assert stale.room.participants.count() == 1

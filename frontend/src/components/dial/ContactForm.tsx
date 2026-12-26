@@ -65,7 +65,7 @@ export function ContactForm({
   }
 
   return (
-    <form onSubmit={submit} className="card wm-pop space-y-5 p-5 sm:p-6" aria-label={contact ? `Edit ${contact.name}` : "New contact"}>
+    <form onSubmit={submit} className="wm-pop space-y-4" aria-label={contact ? `Edit ${contact.name}` : "New contact"}>
       <h2 className="page-title text-[1.5rem]">{contact ? "Edit contact" : "New contact"}</h2>
       {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -80,11 +80,11 @@ export function ContactForm({
       </div>
       <div>
         <p className="label">How you talk to them</p>
-        <div className="flex flex-wrap items-start justify-center gap-x-8 gap-y-2 rounded-2xl border-2 border-dashed border-edge/50 py-3">
+        <div className="flex items-start gap-6 py-1">
           <LanguageKnob label="I speak" value={spoken} onChange={setSpoken} />
           <LanguageKnob label="I hear" value={listen} onChange={setListen} />
         </div>
-        <p className="mt-2 text-xs text-muted">These fill in the dialer whenever you call this person, and are used when you tap call in your contacts.</p>
+        <p className="mt-2 text-xs text-muted">Calls to this contact will use these languages.</p>
       </div>
       <label className="block">
         <span className="label">Your translated voice for this person</span>

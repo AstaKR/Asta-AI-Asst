@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 
 import { ApiError, api } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBanner } from "../components/Layout";
-import { Stage } from "../components/warm/Stage";
-import { WarmShell } from "../components/warm/WarmShell";
+import { Companion } from "../components/AstaAssistant";
+import { SpeakerPortrait } from "../components/SpeakerPortrait";
+import "./access.css";
 
 function safeNext(next: string | null): string {
   // Only allow in-app relative paths (prevents open redirects).
@@ -16,6 +17,7 @@ export function LoginPage() {
   const { user, setUser } = useAuth();
   const [params] = useSearchParams();
   const [mode, setMode] = useState<"login" | "register" | "reset">("login");
+  const [visible, setVisible] = useState(false);
   const [justRegistered, setJustRegistered] = useState(false);
   const [notice, setNotice] = useState("");
   const [username, setUsername] = useState("");
@@ -35,9 +37,9 @@ export function LoginPage() {
     setError("");
     try {
       if (mode === "login") {
-        setUser(await api.login(username, password));
+        setUser(await api.login(username.trim(), password));
       } else {
-        const created = await api.register(username, password, email, displayName, phone);
+        const created = await api.register(username.trim(), password, email.trim(), displayName.trim(), phone.trim());
         setJustRegistered(true);
         setUser(created);
       }
@@ -49,95 +51,97 @@ export function LoginPage() {
   }
 
   return (
-    <WarmShell nav={false}>
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:py-16">
-        <div className="hidden lg:block">
-          <p className="wm-eyebrow text-chilli-text">Welcome</p>
-          <h2 className="wm-display mt-3 text-[clamp(2.6rem,4.4vw,3.9rem)]">Pull up a chair. Let&rsquo;s talk.</h2>
-          <p className="mt-5 max-w-md text-[1.1rem] text-muted">Sign in to start a call, translate on the spot or turn a meeting into a transcript with notes.</p>
-          <div className="mt-10">
-            <Stage />
-          </div>
+    <main className="access">
+      <header>
+        <Link to="/" className="flex items-center gap-2 font-bold text-xl"><img src="/favicon.svg" width="34" height="34" alt="" />Asta Talk</Link>
+        <Link to="/how-it-works" className="text-sm font-semibold">How it works</Link>
+      </header>
+      <aside className="access-story">
+        <div className="access-scene" aria-hidden="true">
+          <svg viewBox="0 0 540 300" fill="none" className="access-orbit">
+            <path d="M65 225Q270 -90 475 225" stroke="currentColor" strokeWidth="2" strokeDasharray="5 9"/>
+            {[8,20,12,32,52,26,14,38,58,21,32,13,8].map((h,i) =>
+              <path key={i} d={`M${204+i*11} ${220-h/2}v${h}`} stroke={i<6?"#e57854":"#7264e7"} strokeWidth="6" strokeLinecap="round" style={{animationDelay:-i*.16+"s"}}/>)}
+          </svg>
+          <div className="access-person"><span lang="ta">வணக்கம்!</span><SpeakerPortrait bun /></div>
+          <Companion busy={busy} focused={Boolean(username)} />
+          <div className="access-person"><span lang="hi">नमस्ते!</span><SpeakerPortrait bun={false} /></div>
         </div>
-      <div className="mx-auto w-full max-w-md">
-        <h1 className="wm-title text-[clamp(2.1rem,6vw,2.7rem)]">
-          {mode === "login" ? "Sign in" : mode === "register" ? "Create your account" : "Reset your password"}
-        </h1>
-        <p className="mt-2 text-muted">Both people on a call need an account.</p>
-        {notice && <p role="status" className="mt-4 rounded-2xl border-[2.5px] border-chai bg-butter p-3 text-[0.95rem] font-medium">{notice}</p>}
+        <h2>Two languages.<br/>One conversation.</h2>
+        <p>Speak in Tamil, Hindi or English. Asta translates as you take turns.</p>
+      </aside>
+      <div className="access-form">
+        <h1>{mode === "login" ? "Welcome back" : mode === "register" ? "Create your account" : "Reset your password"}</h1>
         {mode !== "reset" && (
-          <div className="mt-6 grid grid-cols-2 gap-1 rounded-full border-[2.5px] border-chai bg-paper-2 p-1 font-bold">
-            {(["login", "register"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                onClick={() => {
-                  setMode(m);
-                  setNotice("");
-                }}
-                className={`min-h-11 rounded-full py-2 transition ${mode === m ? "border-2 border-chai bg-saffron shadow-[2px_2px_0_var(--color-chai)]" : "border-2 border-transparent text-muted hover:text-chai"}`}
-              >
-                {m === "login" ? "Sign in" : "Register"}
-              </button>
-            ))}
-          </div>
+          <p className="access-switch">{mode === "login" ? "New to Asta Talk? " : "Already have an account? "}
+            <button type="button" disabled={busy} onClick={() => {
+              setMode(mode === "login" ? "register" : "login");
+              setError(""); setVisible(false); setNotice(""); setPassword("");
+            }}>{mode === "login" ? "Create account" : "Sign in"}</button>
+          </p>
         )}
+        {notice && <p role="status" className="my-4 text-accent">{notice}</p>}
         {mode === "reset" && (
           <ResetPasswordForm
             onBack={() => setMode("login")}
             onDone={() => {
+              setPassword("");
               setMode("login");
               setNotice("Password changed. Sign in with your new password.");
             }}
           />
         )}
-        <form onSubmit={submit} className={`wm-card mt-5 space-y-4 p-6 ${mode === "reset" ? "hidden" : ""}`}>
+        {mode !== "reset" && <form onSubmit={submit} className="space-y-4">
           {error && <ErrorBanner message={error} />}
           <label className="block">
-            <span className="wm-label">Username</span>
-            <input className="wm-field" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+            <span className="access-label">Username</span>
+            <input className="access-input" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} required />
           </label>
           {mode === "register" && (
-            <>
+            <div className="access-register">
               <label className="block">
-                <span className="wm-label">Email</span>
-                <input className="wm-field" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} required />
+                <span className="access-label">Email</span>
+                <input className="access-input" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} required />
               </label>
               <label className="block">
-                <span className="wm-label">Mobile number (so friends can call you)</span>
-                <input className="wm-field" type="tel" autoComplete="tel" placeholder="98765 43210" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} required />
+                <span className="access-label">Mobile number</span>
+                <input className="access-input" type="tel" autoComplete="tel" placeholder="98765 43210" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} required />
               </label>
               <label className="block">
-                <span className="wm-label">Name shown on calls</span>
-                <input className="wm-field" value={displayName} maxLength={60} onChange={(e) => setDisplayName(e.target.value)} />
+                <span className="access-label">Display name (optional)</span>
+                <input className="access-input" value={displayName} maxLength={60} onChange={(e) => setDisplayName(e.target.value)} />
               </label>
-            </>
+            </div>
           )}
           <label className="block">
-            <span className="wm-label">Password</span>
+            <span className="access-label">Password {mode === "register" && <small>8 or more characters</small>}</span>
             <input
-              className="wm-field"
-              type="password"
+              className="access-input"
+              type={visible ? "text" : "password"}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               value={password}
-              minLength={8}
+              minLength={mode === "register" ? 8 : 1}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </label>
-          <button className="wm-btn w-full" disabled={busy}>
+          <div className="access-options">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" className="size-5 accent-neel" checked={visible} onChange={(e) => setVisible(e.target.checked)} />
+              Show password
+            </label>
+            {mode === "login" && (
+              <button type="button" disabled={busy} onClick={() => { setPassword(""); setVisible(false); setError(""); setMode("reset"); }}>
+                Forgot password?
+              </button>
+            )}
+          </div>
+          <button className="access-submit" disabled={busy}>
             {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
           </button>
-          {mode === "login" && (
-            <button type="button" className="min-h-11 w-full text-[0.95rem] font-semibold text-muted underline underline-offset-4 hover:text-chai" onClick={() => setMode("reset")}>
-              Forgot password?
-            </button>
-          )}
-        </form>
+        </form>}
       </div>
-      </div>
-    </WarmShell>
+    </main>
   );
 }
 
@@ -162,7 +166,7 @@ function ResetPasswordForm({ onBack, onDone }: { onBack: () => void; onDone: () 
   }
 
   return (
-    <div className="wm-card mt-5 space-y-4 p-6">
+    <div className="mt-5 space-y-4">
       {error && <ErrorBanner message={error} />}
       {!sentTo ? (
         <>
@@ -171,11 +175,11 @@ function ResetPasswordForm({ onBack, onDone }: { onBack: () => void; onDone: () 
             reset your password.
           </p>
           <label className="block">
-            <span className="wm-label">Email</span>
-            <input className="wm-field" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
+            <span className="access-label">Email</span>
+            <input className="access-input" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
           </label>
           <button
-            className="wm-btn w-full"
+            className="access-submit"
             disabled={busy || !email.includes("@")}
             onClick={() => void run(async () => setSentTo((await api.requestPasswordReset(email)).sent_to), "Could not send the code")}
           >
@@ -186,15 +190,15 @@ function ResetPasswordForm({ onBack, onDone }: { onBack: () => void; onDone: () 
         <>
           <p className="text-sm text-muted">If that email is confirmed on an account, a code was sent to {sentTo}.</p>
           <label className="block">
-            <span className="wm-label">6-digit code</span>
-            <input className="wm-field" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={(e) => setCode(e.target.value)} />
+            <span className="access-label">6-digit code</span>
+            <input className="access-input" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={(e) => setCode(e.target.value)} />
           </label>
           <label className="block">
-            <span className="wm-label">New password</span>
-            <input className="wm-field" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+            <span className="access-label">New password</span>
+            <input className="access-input" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           <button
-            className="wm-btn w-full"
+            className="access-submit"
             disabled={busy || code.trim().length < 4 || password.length < 8}
             onClick={() => void run(async () => { await api.confirmPasswordReset(email, code.trim(), password); onDone(); }, "Could not reset the password")}
           >

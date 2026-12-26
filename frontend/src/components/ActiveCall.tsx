@@ -4,6 +4,7 @@ import {
   useConnectionState,
   useDataChannel,
   useLocalParticipant,
+  useIsSpeaking,
   useMediaDeviceSelect,
   useRemoteParticipants,
   useRoomContext,
@@ -11,7 +12,7 @@ import {
   VideoTrack,
 } from "@livekit/components-react";
 import { ConnectionState, ParticipantKind, RoomEvent, Track } from "livekit-client";
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { ApiError, api, isMemberView, meetingsApi, type LanguageSelection } from "../api";
 import { useAuth } from "../auth";
@@ -22,18 +23,14 @@ import { initialTranslatorState, parseTranslatorMessage, translatorReducer } fro
 import type { Room, TokenResponse } from "../types";
 import { Switch } from "./call/Switch";
 import { scriptFont } from "./call/TableArt";
-import { CameraIcon, CameraOffIcon, CopyIcon, MicIcon, MicOffIcon, PhoneIcon, PhoneOffIcon, SettingsIcon } from "./Icons";
+import { CameraIcon, CameraOffIcon, CloseIcon, CopyIcon, MicIcon, MicOffIcon, PhoneIcon, PhoneOffIcon, SettingsIcon } from "./Icons";
 import { LanguagePicker } from "./LanguagePicker";
 import { Brand, ErrorBanner } from "./Layout";
 import { Subtitles } from "./Subtitles";
 import { CallStage } from "./call/CallStage";
 import { LivePipeline } from "./call/LivePipeline";
 
-/** Round, chunky call-control button. */
-const ROUND = "btn !h-14 !w-14 !rounded-full !p-0 !border-edge shadow-[3px_3px_0_var(--color-shadow)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none";
-
-/** Same look as ROUND but wide enough for a text label. */
-const PILL = "btn !h-14 !px-4 whitespace-nowrap sm:!px-5 !border-edge shadow-[3px_3px_0_var(--color-shadow)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none";
+import "./call/room.css";
 
 const supportsOutputSelection = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
 
@@ -104,6 +101,27 @@ export function ActiveCall({ code, session, mediaError, onClearError }: Props) {
   const [origVolume, setOrigVolume] = useState(user?.preferences.original_voice_volume ?? 15);
   const [showSubtitles, setShowSubtitles] = useState(user?.preferences.show_subtitles ?? true);
   const [panel, setPanel] = useState(false);
+  const [transcript, setTranscript] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === container.current);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setPanel(false); setTranscript(false); }
+    };
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await container.current?.requestFullscreen();
+    } catch { setError("Full screen is unavailable in this browser."); }
+  }
   const [error, setError] = useState("");
   const [ending, setEnding] = useState(false);
   const [translatorLate, setTranslatorLate] = useState(false);
@@ -220,14 +238,18 @@ export function ActiveCall({ code, session, mediaError, onClearError }: Props) {
   const remoteCam = cameras.find((t) => !t.participant.isLocal && !t.participant.isAgent && t.publication?.track && !t.publication.isMuted);
   const localCam = cameras.find((t) => t.participant.isLocal && t.publication?.track && !t.publication.isMuted);
   const lastLine = state.lines[state.lines.length - 1];
+  const partial = other && state.partialBySpeaker[other.identity];
+  const caption = partial || (other && lastLine?.speaker === other.identity && !lastLine.skipped
+    ? lastLine.translation || lastLine.original : "");
+  const showFeed = showSubtitles && transcript && !panel;
 
   const nameOf = (identity: string) => (identity === myIdentity ? "You" : identity === other?.identity ? otherName : identity);
 
   return (
-    <div className="call-night flex h-full min-h-screen flex-col bg-canvas text-ink">
+    <div ref={container} className="call-night room-shell bg-canvas text-ink">
       {audioElements}
-      <header className="border-b-[2.5px] border-edge bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <header className="room-top">
+        <div className="room-info">
           <Brand />
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <ConnectionChip state={connection} />
@@ -237,14 +259,19 @@ export function ActiveCall({ code, session, mediaError, onClearError }: Props) {
                 ● REC
               </span>
             )}
-            <span className="sticker !bg-surface font-mono !text-ink" title="Call time / limit">
+            <span className="room-time" title="Call time / limit" role="timer">
               {formatClock(elapsed)} / {formatClock(info.max_duration_seconds)}
             </span>
           </div>
+          {document.fullscreenEnabled && <button className="room-expand" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title={fullscreen ? "Exit full screen" : "Full screen"}>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={fullscreen ? "M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6" : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"} />
+            </svg>
+          </button>}
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-5 sm:px-6">
+      <div className="room-alerts">
         <StartAudio label="Tap to enable call audio" className="btn-primary w-full" />
         {othersAsked && !iConsented && declinedAsk !== recording.consented.join() && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-warn bg-warn-soft px-4 py-3 text-sm font-semibold text-warn shadow-[3px_3px_0_var(--color-warn)]">
@@ -286,102 +313,92 @@ export function ActiveCall({ code, session, mediaError, onClearError }: Props) {
         {state.notice && state.availability === "ready" && <Banner tone="info">{state.notice}</Banner>}
         {remaining < 60 && remaining > 0 && <Banner tone="warn">The call ends in {Math.ceil(remaining)} s (duration limit).</Banner>}
 
-        {info.video_enabled && (
-          <div className="relative aspect-video max-h-[60vh] w-full overflow-hidden rounded-3xl border-[2.5px] border-edge bg-[#1c1712] shadow-[var(--shadow-card)]">
-            {remoteCam ? (
-              <VideoTrack trackRef={remoteCam} className="h-full w-full object-cover" />
-            ) : (
-              <div className="grid h-full place-items-center text-sm text-slate-300">
-                {other ? `${otherName}'s camera is off` : "Waiting for the other person…"}
-              </div>
-            )}
-            {localCam && (
-              <VideoTrack trackRef={localCam} className="absolute bottom-3 right-3 w-28 rounded-xl border-2 border-white object-cover sm:w-44 [transform:scaleX(-1)]" />
-            )}
-            {showSubtitles && lastLine && lastLine.speaker !== myIdentity && (
-              <p className="absolute bottom-3 left-3 right-36 rounded-xl bg-[#1c1712]/85 px-3 py-2 text-base text-white sm:right-52">
-                {lastLine.translation ?? lastLine.original}
-              </p>
-            )}
-          </div>
-        )}
-
-        <CallStage
-          me={{ participant: localParticipant, name: "You", initial: (me?.display_name || "Y").slice(0, 1).toUpperCase(), language: mySpoken, muted: !isMicrophoneEnabled }}
-          other={other ? { participant: other, name: otherName, initial: otherName.slice(0, 1).toUpperCase(), language: otherSpoken } : undefined}
-          live={liveStage(state.activity[myIdentity], other ? state.activity[other.identity] : undefined) >= 0}
-          clock={formatClock(elapsed)}
-        />
-
-        <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-          <div className="space-y-4">
-            {!other &&
-              (info.direct ? (
+      </div>
+      <main className="room-main">
+        <section className="room-scene" aria-label={info.video_enabled ? "Video call" : "Voice call"}>
+          {info.video_enabled && remoteCam ? (
+            <VideoTrack trackRef={remoteCam} className="room-remote" />
+          ) : other ? (
+            <CallStage
+              me={{ participant: localParticipant, name: "You", initial: (me?.display_name || "Y").slice(0, 1).toUpperCase(), language: mySpoken, muted: !isMicrophoneEnabled }}
+              other={{ participant: other, name: otherName, initial: otherName.slice(0, 1).toUpperCase(), language: otherSpoken,
+                status: info.video_enabled ? otherName + "’s camera is off" : undefined }}
+              live={liveStage(state.activity[myIdentity], state.activity[other.identity]) >= 0}
+            />
+          ) : (
+            <div className="room-wait">
+              {info.direct ? (
                 <RingingCard name={info.direct.callee_name} status={info.direct.status} onCancel={() => void endCall()} />
               ) : (
                 <InviteCard code={code} hasJoinedBefore={Boolean(otherInfo)} name={otherInfo?.display_name} />
-              ))}
-            {other && (
-              <div className="card space-y-1.5 p-4 text-sm">
+              )}
+            </div>
+          )}
+          {info.video_enabled && localCam && <div className="room-self">
+            <VideoTrack trackRef={localCam} className="h-full w-full object-cover [transform:scaleX(-1)]" />
+            <span>{isMicrophoneEnabled ? "You" : "You · muted"}</span>
+          </div>}
+          {info.video_enabled && remoteCam && other && <SpeakingName participant={other} name={otherName} />}
+          {showSubtitles && other && !showFeed && (
+            <div className="room-caption" aria-live="polite">
+              {caption && <p lang={partial ? otherSpoken : lastLine?.translation ? lastLine.translationLanguage : otherSpoken}>{caption}{partial ? "…" : ""}</p>}
+              <button onClick={() => { setPanel(false); setTranscript(true); }}>View transcript</button>
+            </div>
+          )}
+        </section>
+        {(panel || showFeed) && (
+          <aside className="room-panel" aria-label={panel ? "Call settings" : "Transcript"}>
+            <button className="room-close" aria-label="Close panel" onClick={() => { setPanel(false); setTranscript(false); }}><CloseIcon /></button>
+            {panel ? <>
+              <h2 className="page-title">Call settings</h2>
+              {other && <div className="room-directions">
                 <Direction from={mySpoken} to={otherListen} label={`You → ${otherName}`} />
                 <Direction from={otherSpoken} to={myListen} label={`${otherName} → You`} />
-              </div>
-            )}
-            {other && <LivePipeline states={[state.activity[myIdentity], state.activity[other.identity]]} metrics={state.lastMetrics} />}
-          </div>
-          {showSubtitles ? (
-            <Subtitles state={state} myIdentity={myIdentity} nameOf={nameOf} partialEnabled />
-          ) : (
-            <div className="card grid min-h-[280px] place-items-center p-6 text-sm text-muted">Subtitles are hidden.</div>
-          )}
-        </div>
-
-        {panel && (
-          <SettingsPanel
-            code={code}
-            current={{ spoken_language: mySpoken ?? "ta-IN", listen_language: myListen ?? "ta-IN", voice: me?.voice }}
-            origVolume={origVolume}
-            setOrigVolume={setOrigVolume}
-            showSubtitles={showSubtitles}
-            setShowSubtitles={setShowSubtitles}
-            onRoomUpdate={setInfo}
-          />
+              </div>}
+              <SettingsPanel code={code}
+                current={{ spoken_language: mySpoken ?? "ta-IN", listen_language: myListen ?? "ta-IN", voice: me?.voice }}
+                origVolume={origVolume} setOrigVolume={setOrigVolume}
+                showSubtitles={showSubtitles} setShowSubtitles={setShowSubtitles} onRoomUpdate={setInfo}
+              />
+              {other && <LivePipeline states={[state.activity[myIdentity], state.activity[other.identity]]} metrics={state.lastMetrics} />}
+            </> : <Subtitles state={state} myIdentity={myIdentity} nameOf={nameOf} saving={recording.saving} partialEnabled />}
+          </aside>
         )}
-      </div>
+      </main>
 
-      <footer className="sticky bottom-0 z-30 border-t-[2.5px] border-edge bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-center gap-x-2.5 gap-y-2 px-3 py-3 sm:gap-x-6 sm:px-4">
+      <footer className="room-footer">
+        <div className="room-dock">
           <Control label={isMicrophoneEnabled ? "Mute" : "Unmute"} onClick={toggleMic} pressed={!isMicrophoneEnabled} title={isMicrophoneEnabled ? "Mute microphone" : "Unmute microphone"}>
             {isMicrophoneEnabled ? <MicIcon /> : <MicOffIcon />}
           </Control>
           {info.video_enabled && (
-            <Control label={isCameraEnabled ? "Camera" : "Camera off"} onClick={toggleCamera} pressed={!isCameraEnabled} title={isCameraEnabled ? "Turn camera off" : "Turn camera on"}>
+            <Control label={isCameraEnabled ? "Camera" : "Cam off"} onClick={toggleCamera} pressed={!isCameraEnabled} title={isCameraEnabled ? "Turn camera off" : "Turn camera on"}>
               {isCameraEnabled ? <CameraIcon /> : <CameraOffIcon />}
             </Control>
           )}
           <Control label="Subtitles" onClick={() => setShowSubtitles(!showSubtitles)} pressed={showSubtitles} pressedIsOn title={showSubtitles ? "Hide subtitles" : "Show subtitles"}>
             <span className="text-sm font-black tracking-tight" aria-hidden="true">CC</span>
           </Control>
-          <Control label="Settings" onClick={() => setPanel(!panel)} pressed={panel} pressedIsOn title="Audio, language and subtitle settings">
+          <Control label="Settings" onClick={() => { setTranscript(false); setPanel(!panel); }} pressed={panel} pressedIsOn title="Audio, language and subtitle settings">
             <SettingsIcon />
           </Control>
           <div className="flex flex-col items-center gap-1">
             <button
               onClick={() => void toggleTranscript()}
               aria-pressed={iConsented}
-              className={`${PILL} ${recording.saving ? "!border-danger bg-danger-soft text-danger" : iConsented ? "!border-warn bg-warn-soft text-warn" : "bg-surface text-ink"}`}
-              title={`${recordWhat} to Meetings. Everyone in the call must agree. Press again to stop.`}
+              className="room-record"
+              aria-label={recording.saving ? "Stop recording" : iConsented ? "Withdraw recording request" : othersAsked ? "Agree to record" : "Record call"}
+              title={`${recordWhat}. Everyone must agree before recording starts.`}
             >
-              <span className="hidden sm:inline">{recording.saving ? "● Recording — stop" : iConsented ? `Waiting for ${otherName}` : othersAsked ? "Agree to record" : "Record call"}</span>
-              <span className="sm:hidden">{recording.saving ? "● Stop" : iConsented ? "Waiting…" : othersAsked ? "Agree" : "Record"}</span>
+              <span aria-hidden="true" />
             </button>
-            <span className="text-xs font-semibold text-muted">{recording.saving ? "Recording" : "Record call"}</span>
+            <span>{recording.saving ? "Stop rec" : iConsented ? "Waiting" : othersAsked ? "Agree" : "Record"}</span>
           </div>
           <div className="flex flex-col items-center gap-1">
             <button
               onClick={() => void endCall()}
               disabled={ending}
-              className="grid h-16 w-16 place-items-center rounded-full border-[2.5px] border-[#ff9a90]/60 bg-[#d6402a] text-white shadow-[3px_3px_0_var(--color-shadow)] transition active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:opacity-60"
+              className="room-end"
               aria-label={ending ? "Ending the call" : "End call"}
             >
               <PhoneOffIcon width={26} height={26} />
@@ -404,13 +421,21 @@ function Control({ label, onClick, pressed, pressedIsOn, title, children }: { la
         onClick={onClick}
         aria-pressed={pressed}
         title={title}
-        className={`${ROUND} !h-14 !w-14 ${alert ? "!bg-[#b3301c] text-white" : on ? "!bg-saffron text-[#1c1712]" : "bg-subtle text-ink"}`}
+        aria-label={title ?? label}
+        className={alert ? "room-off" : on ? "room-on" : ""}
       >
         {children}
       </button>
       <span className="text-xs font-semibold text-muted">{label}</span>
     </div>
   );
+}
+
+function SpeakingName({participant, name}: {participant: import("livekit-client").Participant; name:string}) {
+  const speaking = useIsSpeaking(participant);
+  return <div className="room-name" data-speaking={speaking}>
+    <i aria-hidden="true" />{name}
+  </div>;
 }
 
 function limitMessage(reason: string): string {
@@ -558,7 +583,7 @@ function SettingsPanel(props: {
   }
 
   return (
-    <div className="card grid gap-6 p-5 md:grid-cols-2">
+    <div className="grid min-w-0 gap-5 py-4">
       <div className="space-y-4">
         <h2 className="page-title text-[1.35rem]">Audio</h2>
         <label className="block">

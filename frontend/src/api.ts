@@ -42,7 +42,16 @@ function cookie(name: string): string {
 let csrfReady: Promise<void> | null = null;
 function ensureCsrf(): Promise<void> {
   if (cookie("csrftoken")) return Promise.resolve();
-  csrfReady ??= fetch("/api/auth/csrf/", { credentials: "same-origin" }).then(() => undefined);
+  // Share only the in-flight request. A failed proxy or an expired cookie must be recoverable.
+  csrfReady ??= fetch("/api/auth/csrf/", { credentials: "same-origin" })
+    .catch(() => { throw new ApiError(0, "Cannot reach the server. Check your connection and try again."); })
+    .then(async (res) => {
+      if (!res.ok) throw new ApiError(res.status, messageFrom(await res.json().catch(() => null), res.status));
+      if (!cookie("csrftoken")) {
+        throw new ApiError(0, "Could not start a session. Allow cookies for this site and try again.");
+      }
+    })
+    .finally(() => { csrfReady = null; });
   return csrfReady;
 }
 
@@ -56,6 +65,11 @@ function messageFrom(data: unknown, status: number): string {
     }
   }
   if (status === 429) return "Too many requests — please wait a moment.";
+  // Vite returns an empty 500 when the local API process is down.
+  if (import.meta.env.DEV && status === 500 && data === null) {
+    return "The local API server is unavailable or returned an error. Check Django and try again.";
+  }
+  if ([502, 503, 504].includes(status)) return "The API server is unavailable. Try again when it is back online.";
   if (status >= 500) return "The server had a problem. Please try again.";
   return `Request failed (${status})`;
 }
@@ -79,10 +93,13 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
     throw new ApiError(0, "Cannot reach the server. Check your connection.");
   }
   if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => ({}));
+  const data = await res.json().catch(() => null);
   if (!res.ok) {
     const code = data && typeof data === "object" ? (data as { code?: string }).code : undefined;
     throw new ApiError(res.status, messageFrom(data, res.status), code, data);
+  }
+  if (path.startsWith("/auth/") && !data) {
+    throw new ApiError(res.status, "Unexpected response from the sign-in server. Check the website address and try again.");
   }
   return data as T;
 }
@@ -93,7 +110,12 @@ export interface LanguageSelection {
   voice?: string;
 }
 
+export type ChatTurn = { role: "user" | "assistant"; content: string };
+
 export const api = {
+  assistantConfig: () => request<{ enabled: boolean }>("/assistant/config/"),
+  askAssistant: (messages: ChatTurn[], language: string) =>
+    request<{ reply: string }>("/assistant/chat/", "POST", { messages, language }),
   health: () => request<{ status: string; translation_enabled: boolean }>("/health/"),
   languages: () =>
     request<{ languages: { code: string; name: string }[]; voices: string[]; default_voice: string; translation_enabled: boolean }>(
@@ -192,12 +214,13 @@ export const quickApi = {
   text: (body: { text: string; source_language: string; target_language: string; speak: boolean }) =>
     request<QuickResult>("/quick/text/", "POST", body),
   /** `pair` ("ta,hi"): hands-free conversation; the spoken language is detected and translated into the other. */
-  speech: (file: Blob, name: string, fields: { source_language: string; target_language: string; speak: boolean; pair?: string }) => {
+  speech: (file: Blob, name: string, fields: { source_language: string; target_language: string; speak: boolean; transcribe_only?: boolean; pair?: string }) => {
     const form = new FormData();
     form.append("file", file, name);
     form.append("source_language", fields.source_language);
     form.append("target_language", fields.target_language);
     form.append("speak", String(fields.speak));
+    if (fields.transcribe_only) form.append("transcribe_only", "true");
     if (fields.pair) form.append("pair", fields.pair);
     return uploadWithProgress<QuickResult>("/quick/speech/", form);
   },

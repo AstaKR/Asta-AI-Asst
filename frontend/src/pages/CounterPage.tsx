@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ApiError } from "../api";
-import { MicIcon } from "../components/Icons";
+import { MicIcon, SettingsIcon, SpeakerIcon } from "../components/Icons";
 import type { QuickResult } from "../api";
 import { counterApi, counterToken, type CounterConfig } from "../counterApi";
 import { createIdleTimer } from "../lib/counterIdle";
@@ -16,6 +16,8 @@ const TILES = [
   { code: "en", native: "English", name: "English" },
 ];
 const TILE_BG: Record<string, string> = { ta: "bg-saffron", hi: "bg-mist", en: "bg-butter" };
+/** Shown to customers: their voice and text leave the tablet to be translated, and nothing is kept here. */
+const AI_NOTICE = "To translate, your voice and text are sent to an AI service. Nothing you say is saved on this tablet.";
 const nameOf = (code: string) => TILES.find((t) => t.code === code)?.name ?? code;
 
 interface Settings {
@@ -77,6 +79,7 @@ export function CounterPage() {
   const refresh = useCallback(async () => {
     try {
       const c = await counterApi.config();
+      setError("");
       setConfig(c);
       applyStatus(c.status);
     } catch (err) {
@@ -120,6 +123,7 @@ export function CounterPage() {
     session.current.bump();
     if (state.phase !== "conversation") {
       setHandsFree(false);
+      setBusy(false);
       setError("");
       player.current?.pause();
       player.current = null;
@@ -180,9 +184,9 @@ export function CounterPage() {
         const r = await counterApi.speech(blob, `speech.${ext}`, fields);
         if (session.current.isCurrent(started)) await handleResult(r, side);
       } catch (err) {
-        fail(err);
+        if (session.current.isCurrent(started)) fail(err);
       } finally {
-        setBusy(false);
+        if (session.current.isCurrent(started)) setBusy(false);
       }
     },
     [fail, handleResult],
@@ -196,9 +200,9 @@ export function CounterPage() {
       const r = await counterApi.translate({ text, source_language: side === "staff" ? staff : language, target_language: side === "staff" ? language : staff, speak: false });
       if (session.current.isCurrent(started)) await handleResult(r, side);
     } catch (err) {
-      fail(err);
+      if (session.current.isCurrent(started)) fail(err);
     } finally {
-      setBusy(false);
+      if (session.current.isCurrent(started)) setBusy(false);
     }
   };
 
@@ -208,7 +212,15 @@ export function CounterPage() {
   const clip = useRef<ReturnType<typeof recordClip> | null>(null);
   const loop = useRef<{ stop(): void } | null>(null);
 
+  const micRequest = useRef(0);
+  const feed = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+  }, [state, busy]);
+
   const stopMic = useCallback(() => {
+    micRequest.current++;
+    pressed.current = null;
     loop.current?.stop();
     loop.current = null;
     clip.current?.stop();
@@ -223,10 +235,19 @@ export function CounterPage() {
   }, [state.phase, stopMic]);
 
   async function micStream(): Promise<MediaStream | null> {
+    if (stream.current) return stream.current;
+    const request = ++micRequest.current;
     try {
-      stream.current ??= await openMic();
-      return stream.current;
+      const opened = await openMic();
+      if (request !== micRequest.current) {
+        releaseMic(opened);
+        return null;
+      }
+      stream.current = opened;
+      return opened;
     } catch {
+      if (request !== micRequest.current) return null;
+      pressed.current = null;
       setError("Microphone access was blocked. Allow the microphone for this site.");
       return null;
     }
@@ -235,7 +256,7 @@ export function CounterPage() {
   const pressed = useRef<"staff" | "customer" | null>(null);
 
   async function holdStart(side: "staff" | "customer") {
-    if (!format || busy || clip.current) return;
+    if (!format || busy || pressed.current || clip.current) return;
     pressed.current = side;
     const s = await micStream();
     // The finger may have lifted while the permission prompt was open: then there is nothing to record.
@@ -245,14 +266,21 @@ export function CounterPage() {
   }
 
   async function holdEnd(side: "staff" | "customer") {
-    if (pressed.current === side) pressed.current = null;
+    if (pressed.current !== side) return;
+    pressed.current = null;
+    const started = session.current.current();
     const c = clip.current;
-    if (!c || !format) return;
+    if (!c || !format) {
+      stopMic();
+      return;
+    }
     clip.current = null;
     c.stop();
+    releaseMic(stream.current);
+    stream.current = null;
     setRecording(null);
     const blob = await c.done;
-    if (blob) await send(blob, format.ext, side);
+    if (blob && session.current.isCurrent(started)) await send(blob, format.ext, side);
   }
 
   async function toggleHandsFree() {
@@ -261,7 +289,7 @@ export function CounterPage() {
       setHandsFree(false);
       return;
     }
-    if (!format) return;
+    if (!format || pressed.current) return;
     const s = await micStream();
     if (!s) return;
     loop.current = startTurnLoop(s, format.mime, (blob) => send(blob, format.ext), { onSpeaking: (on) => setRecording(on ? "auto" : null) });
@@ -282,25 +310,34 @@ export function CounterPage() {
       </Frame>
     );
 
+  if (!config) return (
+    <Frame>
+      <div className="card m-auto max-w-md space-y-4 p-6 text-center">
+        <p role="status">{error || "Connecting to your counter…"}</p>
+        {error && <button className="btn-primary" onClick={() => void refresh()}>Try again</button>}
+      </div>
+    </Frame>
+  );
+
   const customerTiles = TILES.filter((t) => t.code !== settings.staffLanguage);
 
   return (
     <Frame night={state.phase === "conversation"}>
-      <header className="flex items-center justify-between gap-3 border-b-[2.5px] border-edge bg-surface px-4 py-3">
-        <div className="flex items-center gap-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge bg-surface px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
           <img src="/favicon.svg" alt="" width={34} height={34} className="h-[34px] w-[34px] rounded-xl border-2 border-edge shadow-[2px_2px_0_var(--color-shadow)]" />
-          <div className="page-title text-[1.4rem]">{config?.business.name ?? "Counter"}</div>
+          <div className="page-title text-[1.4rem] [overflow-wrap:anywhere]">{config?.business.name ?? "Counter"}</div>
         </div>
         <div className="flex items-center gap-2">
           {config?.soft_cap_reached && <span className="rounded-full bg-saffron px-3 py-1 text-sm font-bold text-[#1c1712]">Monthly minutes almost used</span>}
           {state.phase === "conversation" && <button className="btn-secondary" onClick={() => dispatch({ type: "reset" })}>New customer</button>}
-          <button className="btn-secondary !w-11 !px-0" aria-label="Settings" onClick={() => setShowSettings(true)}>⚙</button>
+          <button className="btn-secondary !w-11 !px-0" aria-label="Settings" onClick={() => setShowSettings(true)}><SettingsIcon width={22} height={22} /></button>
         </div>
       </header>
 
       {state.phase === "idle" && (
         <div className="m-auto w-full max-w-3xl space-y-6 p-6 text-center">
-          <p className="wm-hand text-[1.4rem] text-neon">Welcome — Vanakkam — नमस्ते</p>
+          <p className="wm-hand text-[1.4rem] text-neon">வணக்கம் · नमस्ते · Welcome</p>
           <h1 className="page-title text-[clamp(2.2rem,5vw,3.4rem)]">Choose your language</h1>
           <div className="grid gap-5 sm:grid-cols-2">
             {customerTiles.map((t) => (
@@ -309,22 +346,26 @@ export function CounterPage() {
                 className={`rounded-3xl border-[2.5px] border-edge p-8 text-[#1c1712] shadow-[var(--shadow-card)] transition active:translate-x-1 active:translate-y-1 active:shadow-none ${TILE_BG[t.code] ?? "bg-blush"}`}
                 onClick={() => dispatch({ type: "pickLanguage", code: t.code })}
               >
-                <span className={`block text-6xl font-black ${t.code === "ta" ? "wm-tamil" : t.code === "hi" ? "wm-deva" : "font-display"}`}>{t.native}</span>
+                <span className={`block text-4xl sm:text-6xl font-black ${t.code === "ta" ? "wm-tamil" : t.code === "hi" ? "wm-deva" : "font-display"}`}>{t.native}</span>
                 <span className="mt-2 block text-lg font-bold opacity-75">{t.name}</span>
               </button>
             ))}
           </div>
+          <p className="mx-auto max-w-xl text-sm text-muted">{AI_NOTICE}</p>
         </div>
       )}
 
       {state.phase === "conversation" && (
         <>
-          <ol className="flex-1 space-y-3 overflow-y-auto px-4 pb-4" aria-live="polite">
+          <ol ref={feed} className="min-h-28 [overflow-wrap:anywhere] pt-4 flex-1 space-y-3 overflow-y-auto px-4 pb-4" aria-live="polite">
             {state.lines.map((l) => (
               <LineView key={l.id} line={l} px={settings.textPx} staff={settings.staffLanguage} customer={state.language} onSpeak={(text, lang) => void speak(text, lang)} />
             ))}
             {state.lines.length === 0 && !busy && (
-              <li className="wm-hand mx-auto max-w-xl py-16 text-center text-[1.5rem] text-muted">Hold a button and speak. The other person hears it in their language.</li>
+              <li className="mx-auto max-w-xl py-16 text-center">
+                <p className="wm-hand text-[1.5rem] text-muted">Hold a button and speak. The other person hears it in their language.</p>
+                <p className="mt-4 text-sm text-muted">{AI_NOTICE}</p>
+              </li>
             )}
             {busy && <li className="text-lg text-muted">Translating…</li>}
           </ol>
@@ -335,10 +376,21 @@ export function CounterPage() {
               <button
                 key={side}
                 disabled={busy || handsFree || !format}
-                className={`rounded-3xl border-[2.5px] border-edge p-6 text-xl font-black shadow-[3px_3px_0_var(--color-shadow)] select-none active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:opacity-50 ${recording === side ? "bg-saffron text-[#1c1712]" : side === "staff" ? "bg-[var(--bubble-mine)] text-[var(--bubble-mine-ink)]" : "bg-[var(--bubble-theirs)] text-[var(--bubble-theirs-ink)]"}`}
+                className={`rounded-3xl border-[2.5px] border-edge touch-none p-3 text-base sm:p-6 sm:text-xl font-black shadow-[3px_3px_0_var(--color-shadow)] select-none active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:opacity-50 ${recording === side ? "bg-saffron text-[#1c1712]" : side === "staff" ? "bg-[var(--bubble-mine)] text-[var(--bubble-mine-ink)]" : "bg-[var(--bubble-theirs)] text-[var(--bubble-theirs-ink)]"}`}
                 onPointerDown={() => void holdStart(side)}
                 onPointerUp={() => void holdEnd(side)}
                 onPointerLeave={() => void holdEnd(side)}
+                onPointerCancel={() => { if (pressed.current === side) stopMic(); }}
+                onKeyDown={(e) => {
+                  if (e.key === " " || e.key === "Enter") {
+                    e.preventDefault();
+                    if (!e.repeat) void holdStart(side);
+                  }
+                }}
+                onKeyUp={(e) => {
+                  if (e.key === " " || e.key === "Enter") void holdEnd(side);
+                }}
+                onBlur={() => { if (pressed.current === side) stopMic(); }}
               >
                 <MicIcon width={22} height={22} className="mr-2 inline-block align-[-3px]" />
                 {side === "staff" ? `Staff · ${nameOf(settings.staffLanguage)}` : `Customer · ${nameOf(state.language)}`}
@@ -348,7 +400,7 @@ export function CounterPage() {
           </div>
           <div className="flex flex-wrap items-center gap-3 px-4 pb-4">
             <label className="flex items-center gap-2 text-lg font-bold">
-              <input type="checkbox" checked={handsFree} onChange={() => void toggleHandsFree()} disabled={!format} /> Hands-free {recording === "auto" && "· listening"}
+              <input type="checkbox" checked={handsFree} onChange={() => void toggleHandsFree()} className="size-5" disabled={!format || (recording !== null && !handsFree)} /> Hands-free {recording === "auto" && "· listening"}
             </label>
             <TypeBox disabled={busy} onSend={(text, side) => void sendText(text, side)} />
           </div>
@@ -388,7 +440,7 @@ export function CounterPage() {
 }
 
 function Frame({ children, night = false }: { children: React.ReactNode; night?: boolean }) {
-  return <main className={`${night ? "call-night" : ""} flex min-h-dvh flex-col bg-canvas text-ink`}>{children}</main>;
+  return <main className={`${night ? "call-night h-dvh overflow-auto" : ""} flex min-h-dvh flex-col bg-canvas text-ink`}>{children}</main>;
 }
 
 function LineView({ line, px, staff, customer, onSpeak }: { line: Line; px: number; staff: string; customer: string; onSpeak: (text: string, lang: string) => void }) {
@@ -400,7 +452,7 @@ function LineView({ line, px, staff, customer, onSpeak }: { line: Line; px: numb
       <div style={{ fontSize: px * 0.6 }} className="opacity-80">{line.original}</div>
       <div className="mt-1 flex items-start justify-between gap-3">
         <div style={{ fontSize: px }} className="font-black leading-tight">{line.translated}</div>
-        <button className="btn-secondary shrink-0" aria-label="Play voice" onClick={() => onSpeak(line.translated, targetLang)}>🔊</button>
+        <button className="btn-secondary shrink-0" aria-label="Play voice" onClick={() => onSpeak(line.translated, targetLang)}><SpeakerIcon width={22} height={22} /></button>
       </div>
     </li>
   );
@@ -414,8 +466,8 @@ function TypeBox({ disabled, onSend }: { disabled: boolean; onSend: (text: strin
     setText("");
   };
   return (
-    <div className="flex min-w-64 flex-1 gap-2">
-      <input className="wm-field min-w-0 flex-1 !py-2 text-lg" placeholder="Or type here…" value={text} onChange={(e) => setText(e.target.value)} />
+    <div className="grid min-w-64 flex-1 grid-cols-2 gap-2 sm:flex">
+      <input className="wm-field col-span-2 min-w-0 flex-1 !py-2 text-lg" aria-label="Text to translate" placeholder="Or type here…" value={text} onChange={(e) => setText(e.target.value)} />
       <button className="btn-secondary" disabled={disabled} onClick={() => go("staff")}>As staff</button>
       <button className="btn-secondary" disabled={disabled} onClick={() => go("customer")}>As customer</button>
     </div>

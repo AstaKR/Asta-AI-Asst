@@ -56,13 +56,19 @@ def find_user(target: str):
     return user
 
 
-def _finish(call: DirectCall, new_status: str, reason: str) -> None:
-    if call.status not in OPEN:
-        return
+def _finish(call: DirectCall, new_status: str, reason: str) -> bool:
+    # A stale timeout or decline must never end a room that was just answered.
+    ended_at = timezone.now()
+    changed = DirectCall.objects.filter(pk=call.pk, status=DirectCall.Status.RINGING).update(
+        status=new_status, ended_at=ended_at
+    )
+    if not changed:
+        call.refresh_from_db()
+        return False
     call.status = new_status
-    call.ended_at = timezone.now()
-    call.save(update_fields=["status", "ended_at"])
+    call.ended_at = ended_at
     _end_room(call.room, reason)
+    return True
 
 
 def reconcile(call: DirectCall) -> DirectCall:
@@ -78,8 +84,8 @@ def expire_ringing(now=None) -> int:
     cutoff = (now or timezone.now()) - timedelta(seconds=settings.DIRECT_CALL_RING_SECONDS)
     n = 0
     for call in DirectCall.objects.filter(status=DirectCall.Status.RINGING, created_at__lt=cutoff).select_related("room"):
-        _finish(call, DirectCall.Status.MISSED, "not_answered")
-        n += 1
+        if _finish(call, DirectCall.Status.MISSED, "not_answered"):
+            n += 1
     return n
 
 
@@ -137,6 +143,12 @@ def answer(call: DirectCall, user, *, spoken: str | None, listen: str | None) ->
         raise DirectError(str(exc), 403 if exc.code.startswith("plan_no") else 429, exc.code) from exc
     pref = get_preference(user)
     with transaction.atomic():
+        answered_at = timezone.now()
+        claimed = DirectCall.objects.filter(pk=call.pk, status=DirectCall.Status.RINGING).update(
+            status=DirectCall.Status.ANSWERED, answered_at=answered_at
+        )
+        if not claimed:
+            raise DirectError("This call is no longer ringing.", 409, "not_ringing")
         CallParticipant.objects.get_or_create(
             room=call.room,
             user=user,
@@ -150,8 +162,7 @@ def answer(call: DirectCall, user, *, spoken: str | None, listen: str | None) ->
             },
         )
         call.status = DirectCall.Status.ANSWERED
-        call.answered_at = timezone.now()
-        call.save(update_fields=["status", "answered_at"])
+        call.answered_at = answered_at
 
 
 # ---------- API ----------

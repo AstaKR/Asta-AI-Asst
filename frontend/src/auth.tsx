@@ -1,5 +1,5 @@
-import { needsMobileNumber } from "./lib/numberGate";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { sessionRedirect } from "./lib/sessionRedirect";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
 import { ApiError, api } from "./api";
@@ -16,29 +16,38 @@ interface AuthValue {
 const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, updateUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const revision = useRef(0);
+  const setUser = useCallback((next: User | null) => {
+    // A slow session check started before sign-in must not undo it.
+    revision.current++;
+    updateUser(next);
+    setLoading(false);
+  }, []);
 
   const refresh = useCallback(async () => {
+    const started = ++revision.current;
     try {
-      setUser(await api.me());
+      const current = await api.me();
+      if (revision.current === started) updateUser(current);
     } catch (err) {
-      if (!(err instanceof ApiError) || err.status === 403 || err.status === 401) setUser(null);
+      if (revision.current === started && err instanceof ApiError && [401, 403].includes(err.status)) updateUser(null);
     } finally {
-      setLoading(false);
+      if (revision.current === started) setLoading(false);
     }
   }, []);
 
   const logout = useCallback(async () => {
     await api.logout().catch(() => undefined);
     setUser(null);
-  }, []);
+  }, [setUser]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
-  const value = useMemo(() => ({ user, loading, setUser, refresh, logout }), [user, loading, refresh, logout]);
+  const value = useMemo(() => ({ user, loading, setUser, refresh, logout }), [user, loading, setUser, refresh, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
@@ -52,7 +61,6 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) return <div className="p-10 text-center text-sm text-muted">Loading…</div>;
-  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
-  if (needsMobileNumber(user, location.pathname)) return <Navigate to="/settings?needNumber=1" replace />;
-  return <>{children}</>;
+  const redirect = sessionRedirect(user, location.pathname + location.search + location.hash);
+  return redirect ? <Navigate to={redirect} replace /> : <>{children}</>;
 }

@@ -22,21 +22,21 @@ export function LanguagePicker({ value, onChange }: { value: LanguageSelection; 
               onPress={() => onChange({ ...value, spoken_language: code, listen_language: code })}
               style={{
                 flex: 1,
-                borderWidth: 2,
-                borderColor: active ? colors.ink : colors.line,
-                backgroundColor: active ? colors.saffron : colors.surface,
+                borderWidth: 1.5,
+                borderColor: active ? colors.brand : colors.line,
+                backgroundColor: active ? colors.brandSoft : colors.surface,
                 borderRadius: 12,
                 paddingVertical: 12,
                 alignItems: "center",
               }}
             >
-              <Text style={{ fontSize: 17, fontFamily: fonts.sansBold, color: colors.ink }}>{NATIVE_NAMES[code]}</Text>
+              <Text style={{ fontSize: 16, fontFamily: fonts.sansBold, color: active ? colors.brand : colors.ink }}>{NATIVE_NAMES[code]}</Text>
               <Text style={{ fontSize: 12, color: colors.muted }}>{LANGUAGE_NAMES[code]}</Text>
             </Pressable>
           );
         })}
       </View>
-      <Text style={[styles.muted, { marginTop: 8 }]}>You speak in this language and hear the other person translated into it.</Text>
+      <Text style={[styles.muted, { marginTop: 8 }]}>You’ll speak and hear translations in this language.</Text>
     </View>
   );
 }

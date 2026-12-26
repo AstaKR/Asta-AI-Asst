@@ -5,9 +5,9 @@ export function Switch({ checked, onChange, title, children, icon }: { checked: 
   return (
     <label className="group/sw flex cursor-pointer items-center gap-4 rounded-2xl border-2 border-edge bg-surface p-3.5 transition hover:-translate-y-0.5">
       <input type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border-2 border-edge bg-subtle">
+      {icon && <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border-2 border-edge bg-subtle">
         {icon}
-      </span>
+      </span>}
       <span className="min-w-0 flex-1">
         <span className="block font-bold">{title}</span>
         {children && <span className="block text-[0.88rem] leading-snug text-muted">{children}</span>}

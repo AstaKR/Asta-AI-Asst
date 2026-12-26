@@ -13,7 +13,7 @@ import {
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { ConnectionState, DisconnectReason, LocalVideoTrack, ParticipantKind, RoomEvent, Track } from "livekit-client";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { PermissionsAndroid, Platform, ScrollView, Share, Text, View } from "react-native";
+import { PermissionsAndroid, Platform, Pressable, ScrollView, Share, Text, View } from "react-native";
 
 import { ApiError, api, isMemberView, phoneApi, recordingApi } from "../../api";
 import { useAuth } from "../../auth";
@@ -175,6 +175,11 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
   const [state, dispatch] = useReducer(translatorReducer, initialTranslatorState);
   const [info, setInfo] = useState<Room>(session.room);
   // Video calls default to the loudspeaker: the phone is held away from the ear.
+  const [captions, setCaptions] = useState(user?.preferences.show_subtitles !== false);
+  const feed = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const follow = useRef(true);
+  const [details, setDetails] = useState(false);
+  const [deviceError, setDeviceError] = useState("");
   const [speaker, setSpeaker] = useState(false);
   const [facing, setFacing] = useState<"user" | "environment">("user");
   const [ending, setEnding] = useState(false);
@@ -186,8 +191,10 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
+    room.on(RoomEvent.ActiveSpeakersChanged, bump);
     room.on(RoomEvent.ParticipantAttributesChanged, bump);
     return () => {
+      room.off(RoomEvent.ActiveSpeakersChanged, bump);
       room.off(RoomEvent.ParticipantAttributesChanged, bump);
     };
   }, [room]);
@@ -268,7 +275,7 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
   }, [phone, sipStatus]);
 
   useEffect(() => {
-    navigation.setOptions({ title: phone ? phone.remote_number || "Phone call" : other ? otherName : "Waiting…" });
+    navigation.setOptions({ headerStyle: {backgroundColor:NIGHT.bg}, headerTintColor:NIGHT.ink, title: phone ? phone.remote_number || "Phone call" : other ? otherName : "Waiting…" });
   }, [navigation, other, otherName, phone]);
 
   // Duck the other person's original voice under the translation (react-native-webrtc per-track volume).
@@ -309,11 +316,20 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
   useEffect(() => {
     if (!info.video_enabled || connection !== ConnectionState.Connected || speakerSet.current || Platform.OS === "ios") return;
     speakerSet.current = true;
-    void AudioSession.selectAudioOutput("speaker").then(() => setSpeaker(true));
+    void AudioSession.selectAudioOutput("speaker").then(() => setSpeaker(true)).catch(() => setDeviceError("Could not switch to the loudspeaker."));
   }, [info.video_enabled, connection]);
 
+  async function changeDevice(action: () => Promise<unknown>) {
+    setDeviceError("");
+    try { await action(); }
+    catch { setDeviceError("Could not change the device. Check permissions and try again."); }
+  }
+
   async function toggleCamera() {
-    if (!isCameraEnabled && Platform.OS === "android" && !(await ensureCameraPermission())) return;
+    if (!isCameraEnabled && Platform.OS === "android" && !(await ensureCameraPermission())) {
+      setDeviceError("Allow camera access in Settings to share video.");
+      return;
+    }
     await localParticipant.setCameraEnabled(!isCameraEnabled, CAMERA_OPTIONS);
   }
 
@@ -347,33 +363,29 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
   const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   const nameOf = (id: string) => (id === myIdentity ? "You" : id === other?.identity ? otherName : id);
   const partials = Object.entries(state.partialBySpeaker);
+  const last = state.lines[state.lines.length - 1];
+  const partial = other && state.partialBySpeaker[other.identity];
+  const caption = partial || (other && last?.speaker === other.identity && !last.skipped ? last.translation || last.original : "");
+  const video = info.video_enabled ? remoteCam : undefined;
+  const inCall = Boolean(other && (!phone || phoneLive));
 
   return (
-    <Screen style={{ paddingBottom: 0 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+    <Screen style={{ padding: 6, backgroundColor: NIGHT.bg }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginVertical: 8, justifyContent: "center" }}>
         <Chip
           label={connection === ConnectionState.Connected ? "Connected" : connection === ConnectionState.Reconnecting ? "Reconnecting…" : "Connecting…"}
           tone={connection === ConnectionState.Connected ? "accent" : "warn"}
         />
         <Chip
-          label={!info.translation_enabled || state.availability === "disabled" ? "Translation off" : agent ? "AI translation active" : "Translator connecting…"}
+          label={!info.translation_enabled || state.availability === "disabled" ? "Translation off" : ["limit","error"].includes(state.availability) ? "Translation stopped" : agent ? "AI translation active" : "Translator connecting…"}
           tone={agent && info.translation_enabled ? "brand" : "muted"}
         />
         <Chip label={`${clock(elapsed)} / ${clock(info.max_duration_seconds)}`} />
         {otherIsPhone && <Chip label="Phone call" tone="warn" />}
         {recording.saving && <Chip label="● REC" tone="danger" />}
       </View>
-      <CallStage
-        meName="You"
-        meInitial={(me?.display_name || user?.preferences.display_name || "Y").slice(0, 1).toUpperCase()}
-        meLang={mySpoken}
-        meMuted={!isMicrophoneEnabled}
-        otherName={phone ? phone.remote_number || "Phone" : other ? otherName : "Waiting…"}
-        otherInitial={phone ? "☎" : other ? otherName.slice(0, 1).toUpperCase() : "?"}
-        otherLang={otherSpoken}
-        live={liveStage(state.activity[myIdentity], other ? state.activity[other.identity] : undefined) >= 0}
-        clock={clock(elapsed)}
-      />
+      <ScrollView style={{maxHeight:"32%", flexGrow:0}}>
+      {deviceError ? <Banner tone="danger">{deviceError}</Banner> : null}
       {othersAsked && !iConsented && declinedAsk !== recording.consented.join() && (
         <Card style={{ backgroundColor: colors.warnSoft, borderColor: colors.warn }}>
           <Text style={{ color: colors.ink, fontWeight: "600" }}>
@@ -392,6 +404,32 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
       {state.availability === "disabled" && <Banner tone="warn">AI translation is unavailable on the server. You hear the original voice.</Banner>}
       {remaining < 60 && remaining > 0 && <Banner tone="warn">Call ends in {remaining} s (duration limit).</Banner>}
 
+      {state.availability === "error" && <Banner tone="danger">Translation stopped. {state.availabilityMessage}</Banner>}
+      </ScrollView>
+      <View style={{flex:1, backgroundColor:NIGHT.panel, borderRadius:22, overflow:"hidden", justifyContent:"center"}}>
+        {inCall && !details && (
+          video ? <VideoTrack trackRef={video} style={{flex:1}} objectFit="cover"/> : (
+            <View style={{flex:1,justifyContent:"center"}}>
+      <CallStage
+        meSpeaking={localParticipant.isSpeaking && isMicrophoneEnabled}
+        otherSpeaking={Boolean(other?.isSpeaking)}
+        meName="You"
+        meInitial={(me?.display_name || user?.preferences.display_name || "Y").slice(0, 1).toUpperCase()}
+        meLang={mySpoken}
+        meMuted={!isMicrophoneEnabled}
+        otherName={phone ? phone.remote_number || "Phone" : other ? otherName : "Waiting…"}
+        otherInitial={phone ? "☎" : other ? otherName.slice(0, 1).toUpperCase() : "?"}
+        otherLang={otherSpoken}
+        live={liveStage(state.activity[myIdentity], other ? state.activity[other.identity] : undefined) >= 0}
+        clock={clock(elapsed)}
+      />
+
+              {info.video_enabled && <Text style={{color:NIGHT.muted,textAlign:"center"}}>{otherName}’s camera is off</Text>}
+            </View>
+          )
+        )}
+        {(!inCall || details) && (
+          <ScrollView contentContainerStyle={{padding:12,paddingTop:localCam && !inCall ? 142 : 12,flexGrow:1,justifyContent:inCall ? "flex-start" : "center"}}>
       {phone && !phoneLive ? (
         <Card>
           <Text style={styles.label}>{phone.direction === "outbound" ? "Calling" : "Connecting"} {phone.remote_number}</Text>
@@ -408,10 +446,10 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
       ) : !other ? (
         <Card>
           <Text style={styles.label}>Invite the other person</Text>
-          <Text style={{ fontSize: 28, fontWeight: "800", letterSpacing: 6, textAlign: "center", marginVertical: 10 }}>{code}</Text>
+          <Text style={{ color:colors.ink, fontSize: 28, fontWeight: "800", letterSpacing: 6, textAlign: "center", marginVertical: 10 }}>{code}</Text>
           <Button label="Share invite code" variant="secondary" onPress={() => Share.share({ message: `Join my translated call with code ${code}` })} />
         </Card>
-      ) : (
+      ) : details ? (
         <>
           <Card>
             <Text style={styles.label}>{otherName}</Text>
@@ -423,37 +461,33 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
           <LivePipeline states={[state.activity[myIdentity], state.activity[other.identity]]} metrics={state.lastMetrics} />
           {["reconnecting", "error", "limit"].includes(state.activity[other.identity] ?? "") && <Banner tone="warn">{ACTIVITY[state.activity[other.identity]]}</Banner>}
         </>
-      )}
+      ) : null}
 
-      {info.video_enabled && (
-        <View style={{ height: 300, borderRadius: 16, overflow: "hidden", backgroundColor: "#0f172a", marginBottom: 10 }}>
-          {remoteCam ? (
-            <VideoTrack trackRef={remoteCam} style={{ flex: 1 }} objectFit="cover" />
-          ) : (
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: "#cbd5e1" }}>{other ? `${otherName}'s camera is off` : "Waiting for the other person…"}</Text>
-            </View>
-          )}
-          {localCam ? (
-            <View style={{ position: "absolute", right: 10, bottom: 10, width: 96, height: 128, borderRadius: 10, overflow: "hidden", borderWidth: 2, borderColor: "#fff" }}>
-              <VideoTrack trackRef={localCam} style={{ flex: 1 }} objectFit="cover" mirror={facing === "user"} zOrder={1} />
-            </View>
-          ) : null}
-          {/* Latest translated line over the video, like captions. */}
-          {state.lines.length > 0 && state.lines[state.lines.length - 1].speaker !== myIdentity ? (
-            <View style={{ position: "absolute", left: 10, right: localCam ? 116 : 10, bottom: 10, backgroundColor: "rgba(15,23,42,0.75)", borderRadius: 10, padding: 8 }}>
-              <Text accessibilityLiveRegion="polite" style={{ color: "#fff", fontSize: 16 }} numberOfLines={3}>
-                {state.lines[state.lines.length - 1].translation ?? state.lines[state.lines.length - 1].original}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      )}
 
-      {user?.preferences.show_subtitles !== false && (
-        <Card style={{ flex: 1, padding: 0 }}>
-          <ScrollView contentContainerStyle={{ padding: 14, gap: 10 }}>
-            {state.lines.length === 0 && partials.length === 0 && <Muted>Subtitles appear here when someone speaks.</Muted>}
+          </ScrollView>
+        )}
+        {info.video_enabled && localCam && !details && (
+          <View style={{position:"absolute",right:12,top:12,width:92,height:124,maxHeight:"30%",borderRadius:15,overflow:"hidden",borderWidth:1,borderColor:NIGHT.line}}>
+            <VideoTrack trackRef={localCam} style={{flex:1}} objectFit="cover" mirror={facing === "user"} zOrder={1}/>
+          </View>
+        )}
+        {video && inCall && !details && <Text numberOfLines={1} style={{position:"absolute",left:12,top:12,maxWidth:"54%",backgroundColor:"#0c1323bf",padding:8,borderRadius:12,color:other?.isSpeaking ? "#7debd0" : NIGHT.ink}}>
+          {other?.isSpeaking ? "● " : ""}{otherName}
+        </Text>}
+        {captions && inCall && !details && !!caption && (
+          <View style={{position:"absolute",bottom:12,left:12,right:12,alignItems:"center"}}>
+            <Text accessibilityLiveRegion="polite" numberOfLines={3} style={{fontSize:19,fontWeight:"600",textAlign:"center",color:"#fff",backgroundColor:"#060b18dc",borderRadius:12,padding:10}}>
+              {caption}{partial ? "…" : ""}
+            </Text>
+          </View>
+        )}
+      </View>
+      {captions && inCall && details && (
+        <View style={{flex:1,backgroundColor:NIGHT.panel,marginTop:6,borderRadius:16}}>
+          <ScrollView ref={feed} onContentSizeChange={() => { if (follow.current) feed.current?.scrollToEnd({animated:false}); }}
+            onScroll={({nativeEvent:e}) => { follow.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < 48; }}
+            scrollEventThrottle={100} contentContainerStyle={{ padding: 14, gap: 10 }}>
+            {state.lines.length === 0 && partials.length === 0 && <Text style={{color:NIGHT.muted}}>Subtitles appear here when someone speaks.</Text>}
             {state.lines.map((line) => {
               const mine = line.speaker === myIdentity;
               const main = mine ? line.original : line.translation ?? line.original;
@@ -477,25 +511,31 @@ function CallView({ code, session, error }: { code: string; session: TokenRespon
               );
             })}
             {partials.map(([who, text]) => (
-              <Text key={who} style={{ fontStyle: "italic", color: colors.muted }}>
+              <Text key={who} style={{ fontStyle: "italic", color: NIGHT.muted }}>
                 {nameOf(who)}: {text}…
               </Text>
             ))}
           </ScrollView>
-        </Card>
-      )}
-
-      {info.video_enabled && (
-        <View style={{ flexDirection: "row", gap: 10, paddingTop: 12 }}>
-          <Button label={isCameraEnabled ? "Camera off" : "Camera on"} variant="secondary" onPress={() => void toggleCamera()} style={{ flex: 1 }} />
-          <Button label="Flip camera" variant="secondary" onPress={() => void flipCamera()} disabled={!isCameraEnabled} style={{ flex: 1 }} />
         </View>
       )}
+      <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-evenly"}}>
+        {inCall && <Pressable accessibilityRole="button" accessibilityState={{expanded:details}} onPress={() => {follow.current = true; setDetails(!details);}}
+          style={{minHeight:44,justifyContent:"center",paddingHorizontal:10}}>
+          <Text style={{color:NIGHT.ink}}>{details ? "Back to call" : captions ? "Transcript & details" : "Call details"}</Text>
+        </Pressable>}
+        {info.video_enabled && isCameraEnabled && <Pressable accessibilityRole="button" onPress={() => void changeDevice(flipCamera)}
+          style={{minHeight:44,justifyContent:"center",paddingHorizontal:10}}>
+          <Text style={{color:NIGHT.ink}}>Flip camera</Text>
+        </Pressable>}
+      </View>
       <CallControls
+        captions={captions}
+        onCaptions={() => setCaptions(!captions)}
+        camera={info.video_enabled ? {enabled:isCameraEnabled, toggle:() => void changeDevice(toggleCamera)} : undefined}
         muted={!isMicrophoneEnabled}
-        onMute={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
+        onMute={() => void changeDevice(() => localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled))}
         speaker={speaker}
-        onSpeaker={() => void toggleSpeaker()}
+        onSpeaker={() => void changeDevice(toggleSpeaker)}
         record={
           other && !otherIsPhone
             ? { label: recording.saving ? "Stop rec" : iConsented ? "Waiting…" : othersAsked ? "Agree rec" : "Record", active: recording.saving, onPress: () => void setRecordConsent(!iConsented) }

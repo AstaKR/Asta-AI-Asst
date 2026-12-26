@@ -48,13 +48,13 @@ const ADMIN_NAV: { to: string; label: string; icon: Icon }[] = [
 
 export function Brand() {
   return (
-    <Link to="/" className="group flex items-center gap-2.5 text-ink" aria-label="Asta Talk home">
+    <Link to="/start" className="group flex items-center gap-2.5 text-ink" aria-label="Asta Talk home">
       <img
         src="/favicon.svg"
         alt=""
         width={36}
         height={36}
-        className="h-9 w-9 rounded-xl border-2 border-edge shadow-[2px_2px_0_var(--color-shadow)] transition group-hover:-rotate-6"
+        className="h-9 w-9 rounded-xl"
       />
       <span className="page-title text-[1.35rem]">Asta Talk</span>
     </Link>
@@ -69,6 +69,7 @@ function currentTheme(): Theme {
 
 export function applyTheme(theme: Theme) {
   document.documentElement.setAttribute("data-theme", theme);
+  window.dispatchEvent(new Event("asta-theme"));
   try {
     localStorage.setItem("theme", theme);
   } catch {
@@ -76,8 +77,18 @@ export function applyTheme(theme: Theme) {
   }
 }
 
-function ThemeToggle() {
+export function useTheme() {
   const [theme, setTheme] = useState<Theme>(currentTheme);
+  useEffect(() => {
+    const sync = () => setTheme(currentTheme());
+    window.addEventListener("asta-theme", sync);
+    return () => window.removeEventListener("asta-theme", sync);
+  }, []);
+  return theme;
+}
+
+function ThemeToggle() {
+  const theme = useTheme();
   const dark = theme === "dark";
   return (
     <button
@@ -85,9 +96,8 @@ function ThemeToggle() {
       onClick={() => {
         const next: Theme = dark ? "light" : "dark";
         applyTheme(next);
-        setTheme(next);
       }}
-      className="btn-ghost !min-h-9 h-9 w-9 !p-0"
+      className="btn-ghost !min-h-11 h-11 w-11 !p-0"
       aria-label={dark ? "Switch to light theme" : "Switch to night theme"}
       title={dark ? "Light theme" : "Night theme"}
     >
@@ -103,10 +113,10 @@ function NavItem({ to, label, icon: I, onNavigate }: { to: string; label: string
       end={to === "/admin"}
       onClick={onNavigate}
       className={({ isActive }) =>
-        `group flex items-center gap-3 rounded-2xl border-2 px-3 py-2 text-[0.95rem] font-bold transition duration-150 ${
+        `group flex min-h-11 items-center gap-3 rounded-xl border border-transparent px-3 py-2 text-[0.95rem] font-semibold transition duration-150 ${
           isActive
-            ? "-rotate-1 border-edge bg-saffron text-[#1c1712] shadow-[3px_3px_0_var(--color-shadow)]"
-            : "border-transparent text-ink hover:translate-x-1 hover:bg-subtle"
+            ? "bg-brand-soft text-brand"
+            : "text-muted hover:bg-subtle hover:text-ink"
         }`
       }
     >
@@ -116,15 +126,60 @@ function NavItem({ to, label, icon: I, onNavigate }: { to: string; label: string
   );
 }
 
+function DesktopHeader() {
+  const { user, logout } = useAuth();
+  const menu = useRef<HTMLDetailsElement>(null);
+  const location = useLocation();
+  useEffect(() => {
+    if (menu.current) menu.current.open = false;
+  }, [location]);
+  useEffect(() => {
+    function close(e: PointerEvent) {
+      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false;
+    }
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+  return (
+    <header className="sticky top-0 z-30 hidden border-b border-line bg-surface lg:block">
+      <div className="mx-auto flex h-[74px] max-w-[1440px] items-center justify-between gap-3 px-6 xl:px-12">
+        <Brand />
+        <nav aria-label="Main" className="flex gap-1">
+          {MAIN_NAV.slice(0, 5).map((n) => <NavItem key={n.to} {...n} />)}
+        </nav>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <details ref={menu} className="relative" onKeyDown={(e) => {
+            if (e.key === "Escape" && menu.current) {
+              menu.current.open = false;
+              menu.current.querySelector("summary")?.focus();
+            }
+          }}>
+            <summary className="grid h-11 w-11 cursor-pointer list-none place-items-center rounded-full bg-brand-soft font-bold text-brand" aria-label="Account and settings">
+              {(user?.preferences.display_name || user?.username || "A").slice(0,1).toUpperCase()}
+            </summary>
+            <div className="absolute top-14 right-0 max-h-[75dvh] w-64 overflow-auto rounded-2xl border border-edge bg-surface p-3 shadow-xl">
+              <p className="truncate border-b border-line px-3 py-3 font-bold">{user?.username}</p>
+              {[...MAIN_NAV.slice(5), ...(user?.is_staff ? ADMIN_NAV : [])].map((n) => <NavItem key={n.to} {...n} />)}
+              <button className="btn-ghost w-full !justify-start" onClick={() => void logout()}><LogoutIcon />Sign out</button>
+            </div>
+          </details>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
   const name = user?.preferences.display_name || user?.phone_number || user?.username || "";
   return (
-    <div className="flex h-full flex-col gap-6 p-4">
+    <div className="flex h-full flex-col gap-6 overflow-y-auto px-4 py-6">
       <div className="flex items-center justify-between px-1 pt-1">
         <Brand />
       </div>
       <nav className="flex flex-col gap-1.5" aria-label="Main">
+        <p className="eyebrow px-3 pb-1">Workspace</p>
         {MAIN_NAV.map((n) => (
           <NavItem key={n.to} {...n} onNavigate={onNavigate} />
         ))}
@@ -137,9 +192,9 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </nav>
       )}
-      <div className="mt-auto flex items-center gap-2.5 rounded-2xl border-2 border-edge bg-surface p-2.5 shadow-[3px_3px_0_var(--color-shadow)]">
+      <div className="mt-auto flex items-center gap-1 border-t border-line pt-4">
         <span
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-edge bg-saffron text-lg font-extrabold text-[#1c1712]"
+          className="grid mr-1 h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft font-bold text-brand"
           style={{ fontFamily: "var(--font-display)" }}
           aria-hidden="true"
         >
@@ -150,7 +205,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <p className="text-xs text-muted">{user?.is_staff ? "Administrator" : "Member"}</p>
         </div>
         <ThemeToggle />
-        <button onClick={() => void logout()} className="btn-ghost !min-h-9 h-9 w-9 !p-0" aria-label="Sign out" title="Sign out">
+        <button onClick={() => void logout()} className="btn-ghost !min-h-11 h-11 w-11 !p-0" aria-label="Sign out" title="Sign out">
           <LogoutIcon width={18} height={18} />
         </button>
       </div>
@@ -158,23 +213,23 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** Phone bottom bar: a saffron sticker slides to the tab you are on. */
+/** Phone bottom bar: a highlight slides to the tab you are on. */
 function TabBar({ onMore }: { onMore: () => void }) {
   const location = useLocation();
   const index = TABS.findIndex((t) => location.pathname === t.to || location.pathname.startsWith(t.to + "/"));
   const slots = TABS.length + 1;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t-[2.5px] border-edge bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Main">
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-edge bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Main">
       <div className="relative mx-auto grid max-w-lg px-1.5 py-1.5" style={{ gridTemplateColumns: `repeat(${slots}, 1fr)` }}>
         {index >= 0 && (
           <span
-            className="pointer-events-none absolute top-1.5 bottom-1.5 rounded-2xl border-2 border-edge bg-saffron shadow-[2px_2px_0_var(--color-shadow)] transition-[left] duration-300 ease-[cubic-bezier(0.3,1.4,0.5,1)]"
+            className="pointer-events-none absolute top-1.5 bottom-1.5 rounded-xl bg-brand-soft transition-[left] duration-300 ease-[cubic-bezier(0.3,1.4,0.5,1)]"
             style={{ left: `calc(6px + (100% - 12px) / ${slots} * ${index} + 3px)`, width: `calc((100% - 12px) / ${slots} - 6px)` }}
             aria-hidden="true"
           />
         )}
         {TABS.map(({ to, label, icon: I }, i) => (
-          <NavLink key={to} to={to} className={`relative z-10 flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[0.7rem] font-bold ${i === index ? "text-[#1c1712]" : "text-muted"}`}>
+          <NavLink key={to} to={to} className={`relative z-10 flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[0.7rem] font-bold ${i === index ? "text-brand" : "text-muted"}`}>
             <I width={21} height={21} />
             {label}
           </NavLink>
@@ -199,30 +254,29 @@ export function Layout({ children, wide = false }: { children: ReactNode; wide?:
   useEffect(() => setOpen(false), [location.pathname]);
   // Each screen starts at the top, and keyboard users land on its content.
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [location.pathname]);
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [location.pathname, location.hash]);
 
   if (!user) return <WarmShell>{<div className={`mx-auto w-full px-4 py-10 sm:px-6 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>{children}</div>}</WarmShell>;
 
   return (
-    <div className="min-h-full lg:grid lg:grid-cols-[272px_1fr]">
+    <div className="workspace flex min-h-dvh flex-col">
       <IncomingCall />
-      <aside className="sticky top-0 hidden h-screen border-r-[2.5px] border-edge bg-subtle lg:block">
-        <Sidebar />
-      </aside>
+      <DesktopHeader />
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <button className="absolute inset-0 bg-[#1c1712]/50" aria-label="Close menu" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] animate-rise border-r-[2.5px] border-edge bg-canvas">
-            <button className="btn-ghost absolute top-4 right-3 !min-h-9 h-9 w-9 !p-0" onClick={() => setOpen(false)} aria-label="Close menu">
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] animate-rise border-r border-edge bg-canvas">
+            <button className="btn-ghost absolute top-4 right-3 !min-h-11 h-11 w-11 !p-0" onClick={() => setOpen(false)} aria-label="Close menu">
               <CloseIcon width={18} height={18} />
             </button>
             <Sidebar onNavigate={() => setOpen(false)} />
           </aside>
         </div>
       )}
-      <div className="flex min-h-full min-w-0 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b-[2.5px] border-edge bg-canvas px-4 lg:hidden">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-edge bg-surface px-4 lg:hidden">
           <Brand />
           <ThemeToggle />
         </header>
@@ -234,7 +288,7 @@ export function Layout({ children, wide = false }: { children: ReactNode; wide?:
         <main ref={main} className={`mx-auto w-full flex-1 px-4 pt-6 pb-28 sm:px-8 sm:pt-10 lg:pb-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
           {children}
         </main>
-        <footer className="border-t-2 border-line px-4 py-5 pb-28 text-center text-xs text-muted sm:px-8 lg:pb-5">{FOOTNOTE}</footer>
+        <footer className="border-t border-line px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] text-center text-xs text-muted sm:px-8 lg:pb-5">{FOOTNOTE}</footer>
       </div>
       <TabBar onMore={() => setOpen(true)} />
     </div>

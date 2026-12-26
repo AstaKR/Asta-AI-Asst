@@ -1,15 +1,30 @@
 import { useEffect, useState } from "react";
 
 import { ApiError, api, planApi, type LanguageSelection } from "../api";
+import { Link, useLocation } from "react-router-dom";
+import { UserPlusIcon, GlobeIcon, ShieldIcon, ChartIcon, MoonIcon, SunIcon } from "../components/Icons";
 import { useAuth } from "../auth";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { Meter } from "../components/admin/Stats";
-import { ErrorBanner, Layout } from "../components/Layout";
+import { ErrorBanner, Layout, applyTheme, useTheme } from "../components/Layout";
 import type { MyPlan, UsageSummary, User } from "../types";
+
+const sections = [
+  {id:"account", label:"Profile", icon:UserPlusIcon},
+  {id:"preferences", label:"Language & voice", icon:GlobeIcon},
+  {id:"security", label:"Security", icon:ShieldIcon},
+  {id:"usage", label:"Plan & usage", icon:ChartIcon},
+];
 
 export function SettingsPage() {
   const { user, refresh } = useAuth();
   const prefs = user!.preferences;
+  const theme = useTheme();
+  const {hash} = useLocation();
+  const section = sections.find(item => hash === "#" + item.id) ?? sections[0];
+  const name = prefs.display_name || user!.username;
+  const [saving, setSaving] = useState("");
+  const [failed, setFailed] = useState("");
   const [displayName, setDisplayName] = useState(prefs.display_name);
   const [sel, setSel] = useState<LanguageSelection>({
     spoken_language: prefs.spoken_language,
@@ -20,68 +35,116 @@ export function SettingsPage() {
   const [subtitles, setSubtitles] = useState(prefs.show_subtitles);
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
-  const [usage, setUsage] = useState<UsageSummary | null>(null);
+  const [usage, setUsage] = useState<UsageSummary | null>();
 
   useEffect(() => {
     api.usage().then(setUsage).catch(() => setUsage(null));
   }, []);
 
-  async function save() {
+  const profileDirty = displayName !== prefs.display_name;
+  const voiceDirty = sel.spoken_language !== prefs.spoken_language || sel.listen_language !== prefs.listen_language ||
+    sel.voice !== prefs.voice || volume !== prefs.original_voice_volume || subtitles !== prefs.show_subtitles;
+
+  async function save(id: string) {
+    if (saving) return;
+    setSaving(id);
     setSaved("");
     setError("");
     try {
-      await api.savePreferences({
-        display_name: displayName,
-        spoken_language: sel.spoken_language,
-        listen_language: sel.listen_language,
-        voice: sel.voice ?? "",
-        original_voice_volume: volume,
-        show_subtitles: subtitles,
+      const updated = await api.savePreferences(id === "account" ? {display_name: displayName.trim()} : {
+        ...sel, original_voice_volume: volume, show_subtitles: subtitles,
       });
+      if (id === "account") setDisplayName(updated.display_name);
       await refresh();
-      setSaved("Saved");
+      setSaved(id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not save");
+      setFailed(id);
+      setError(err instanceof ApiError ? err.message : "Could not save changes");
+    } finally {
+      setSaving("");
     }
   }
 
-  return (
-    <Layout>
-      <h1 className="page-title text-[clamp(2rem,4.5vw,2.8rem)]">Settings</h1>
-      {!user?.phone_number && (
-        <div className="mt-6 rounded-xl border-2 border-edge bg-brand-soft p-4 text-sm font-medium text-ink" role="alert">
-          Add your mobile number to continue. Friends use it to call you on Asta Talk.
-        </div>
-      )}
-      <PhoneCard />
-      <PlanCard />
-      <EmailCard />
-      <PasswordCard />
-      <div className="card mt-6 space-y-6 p-6">
-        {error && <ErrorBanner message={error} />}
-        <label className="block">
-          <span className="label">Name shown on calls</span>
-          <input className="field" value={displayName} maxLength={60} onChange={(e) => setDisplayName(e.target.value)} />
-        </label>
-        <LanguagePicker value={sel} onChange={setSel} />
-        <label className="block">
-          <span className="label">Default original-voice volume under translation: {volume}%</span>
-          <input type="range" min={0} max={100} step={5} value={volume} onChange={(e) => setVolume(Number(e.target.value))} className="w-full" />
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={subtitles} onChange={(e) => setSubtitles(e.target.checked)} /> Show live subtitles by default
-        </label>
-        <div className="flex items-center gap-3">
-          <button className="btn-primary" onClick={() => void save()}>
-            Save settings
-          </button>
-          {saved && <span className="text-sm text-accent">{saved}</span>}
-        </div>
+  function actions(id: string, dirty: boolean) {
+    return <div className="space-y-3">
+      {failed === id && error && <ErrorBanner message={error} />}
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="btn-primary" disabled={!!saving || !dirty} onClick={() => void save(id)}>
+          {saving === id ? "Saving…" : id === "account" ? "Save name" : "Save preferences"}
+        </button>
+        <span className="text-sm text-muted" role="status">{dirty ? "Unsaved changes" : saved === id ? "Saved" : ""}</span>
       </div>
+    </div>;
+  }
 
-      <h2 className="page-title mt-10 text-[1.6rem]">Usage</h2>
+  return (
+    <Layout wide>
+      <div id={section.id} className="mx-auto max-w-5xl scroll-mt-28">
+        <h1 className="page-title text-3xl">Settings</h1>
+        <div className="mt-6 grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-10">
+          <aside className="min-w-0 md:border-r md:border-line md:pr-5">
+            <div className="mb-5 flex items-center gap-3">
+              <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-brand text-xl font-bold text-white">{Array.from(name)[0]?.toUpperCase()}</span>
+              <div className="min-w-0"><p className="truncate font-bold">{name}</p><p className="truncate text-sm text-muted">@{user!.username}</p></div>
+            </div>
+            <nav aria-label="Settings sections" className="grid grid-cols-2 gap-1 md:grid-cols-1">
+              {sections.map(({id,label,icon:Icon}) => (
+                <Link to={"#" + id} key={id} aria-current={section.id === id ? "page" : undefined}
+                  className="flex min-h-12 items-center gap-2 rounded-xl px-2 text-[13px] font-semibold text-muted hover:bg-subtle aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand md:px-3 md:text-sm">
+                  <Icon width={18} height={18} className="shrink-0" />{label}
+                  {((id === "account" && profileDirty) || (id === "preferences" && voiceDirty)) && <span className="size-2 shrink-0 rounded-full bg-brand" aria-label="Unsaved changes"/>}
+                </Link>
+              ))}
+            </nav>
+          </aside>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <h2 className="page-title mb-5 text-2xl">{section.label}</h2>
+            <div hidden={section.id !== "account"}>
+              <div className="space-y-3">
+                <label className="block">
+                  <span className="label">Name shown on calls</span>
+                  <input className="field" value={displayName} disabled={!!saving} maxLength={60} onChange={e => setDisplayName(e.target.value)} />
+                </label>
+                {actions("account", profileDirty)}
+              </div>
+              <PhoneCard />
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-5">
+                <div><h3 className="font-bold">Appearance</h3><p className="text-sm text-muted">For this browser</p></div>
+                <div className="flex gap-1 rounded-full bg-subtle p-1">
+                  {(["light","dark"] as const).map(value => {
+                    const Icon = value === "dark" ? MoonIcon : SunIcon;
+                    return <button key={value} aria-pressed={theme === value} onClick={() => applyTheme(value)}
+                      className="flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold capitalize aria-pressed:bg-surface aria-pressed:text-brand aria-pressed:shadow-sm"><Icon width={16} height={16}/>{value}</button>;
+                  })}
+                </div>
+              </div>
+            </div>
+            <div hidden={section.id !== "preferences"}>
+              <fieldset disabled={!!saving} className="min-w-0 space-y-5">
+                <LanguagePicker value={sel} onChange={setSel} />
+                <label className="block border-t border-line pt-5">
+                  <span className="flex justify-between gap-2 font-semibold">Original voice volume <span className="text-brand">{volume}%</span></span>
+                  <span className="text-sm text-muted">How much of the other person’s voice you hear under the translation.</span>
+                  <input type="range" min={0} max={100} step={5} value={volume} onChange={e => setVolume(Number(e.target.value))} className="mt-2 h-8 w-full accent-brand" />
+                </label>
+                <label className="flex min-h-11 items-center justify-between gap-3 font-semibold">
+                  Live subtitles on new calls
+                  <input className="size-5 accent-brand" type="checkbox" checked={subtitles} onChange={e => setSubtitles(e.target.checked)} />
+                </label>
+                {actions("preferences", voiceDirty)}
+              </fieldset>
+            </div>
+            <div hidden={section.id !== "security"}>
+              <EmailCard />
+              <PasswordCard />
+              <h3 className="border-t border-line pt-5 font-bold">Call privacy</h3>
+              <p className="mt-1 text-sm text-muted">Saving a call requires everyone’s consent. To stop people reaching you by number, remove your mobile number in <Link className="text-brand underline" to="#account">Profile</Link>.</p>
+            </div>
+            <div hidden={section.id !== "usage"}>
+              <PlanCard />
+              <h3 className="border-t border-line pt-5 font-bold">Service usage today</h3>
       {usage ? (
-        <div className="card mt-3 space-y-5 p-6">
+        <div className="mt-3 space-y-5">
           <p className="text-sm text-muted">
             Today, across all calls on this server (limits protect the AI budget).
             {!usage.translation_enabled && " AI translation is currently disabled on the server."}
@@ -96,8 +159,12 @@ export function SettingsPage() {
           </p>
         </div>
       ) : (
-        <p className="mt-3 text-sm text-muted">Usage is unavailable.</p>
+        <p className="mt-3 text-sm text-muted">{usage === undefined ? "Loading usage…" : "Usage is unavailable."}</p>
       )}
+            </div>
+          </div>
+        </div>
+      </div>
     </Layout>
   );
 }
@@ -129,8 +196,8 @@ function PasswordCard() {
   }
 
   return (
-    <section className="card mt-6 space-y-4 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="space-y-4 pb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
         <div>
           <p className="eyebrow">Password</p>
           {msg && <p className="mt-1 text-sm text-accent">{msg}</p>}
@@ -152,9 +219,9 @@ function PasswordCard() {
             <span className="label">New password (8+ characters)</span>
             <input className="field" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
           </label>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button className="btn-primary" disabled={busy}>Save password</button>
-            <button type="button" className="btn-secondary" onClick={() => { setOpen(false); setError(""); }}>Cancel</button>
+            <button type="button" className="btn-secondary" onClick={() => { setOpen(false); setOldPassword(""); setNewPassword(""); setError(""); }}>Cancel</button>
           </div>
         </form>
       )}
@@ -184,7 +251,7 @@ function EmailCard() {
   }
 
   return (
-    <section className="card mt-6 space-y-4 p-6">
+    <section className="space-y-4 pb-6">
       <div>
         <p className="eyebrow">Email</p>
         <p className="mt-1 text-sm text-muted">Confirm your email so you can reset a forgotten password. We send a code to it.</p>
@@ -224,7 +291,7 @@ function EmailCard() {
             <span className="label">6-digit code</span>
             <input className="field" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={(e) => setCode(e.target.value)} />
           </label>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button
               className="btn-primary"
               disabled={busy || code.trim().length < 4}
@@ -238,7 +305,7 @@ function EmailCard() {
             >
               Confirm email
             </button>
-            <button className="btn-secondary" disabled={busy} onClick={() => setSentTo("")}>
+            <button className="btn-secondary" disabled={busy} onClick={() => { setSentTo(""); setCode(""); setError(""); }}>
               Change email
             </button>
           </div>
@@ -269,10 +336,10 @@ function PhoneCard() {
   }
 
   return (
-    <section className="card mt-6 space-y-4 p-6">
+    <section className="mt-6 space-y-3 border-t border-line py-6">
       <div>
-        <p className="eyebrow">Mobile number</p>
-        <p className="mt-1 text-sm text-muted">Save your mobile number so people can call you on Asta Talk by dialling it. Calls to it are free and ring this app. The first account to save a number keeps it.</p>
+        <h3 className="font-bold">Reach me by phone</h3>
+        <p className="mt-1 text-sm text-muted">Optional. People who know your number can call you in Asta Talk. Only one account can use a number.</p>
       </div>
       {error && <ErrorBanner message={error} />}
       <label className="block">
@@ -280,7 +347,7 @@ function PhoneCard() {
         <input className="field" type="tel" autoComplete="tel" placeholder="98765 43210" value={number} maxLength={20} onChange={(e) => setNumber(e.target.value)} />
       </label>
       <div className="flex flex-wrap gap-3">
-        <button type="button" className="btn" disabled={busy || number.trim().length < 8} onClick={() => run(() => api.savePhone(number.trim()), "Could not save the number")}>
+        <button type="button" className="btn-secondary" disabled={busy || number.trim().length < 8 || number.trim() === user?.phone_number} onClick={() => run(() => api.savePhone(number.trim()), "Could not save the number")}>
           Save number
         </button>
         {user?.phone_number && (
@@ -301,7 +368,7 @@ function PlanCard() {
   if (!data?.plan) return null;
   const { plan, usage } = data;
   return (
-    <section className="card mt-6 p-6">
+    <section className="pb-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="eyebrow">Your plan</p>

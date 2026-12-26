@@ -6,7 +6,6 @@ import { ApiError, api } from "../api";
 import { useAuth } from "../auth";
 import { Banner, Button, Card, Field, Muted, Screen, colors, fonts } from "../components/ui";
 
-/** Shown to a signed-in account that has no mobile number yet; the app opens once one is saved. */
 export default function AddNumber() {
   const { refresh, signOut } = useAuth();
   const [number, setNumber] = useState("");
@@ -31,7 +30,8 @@ export default function AddNumber() {
     <Screen style={{ padding: 0 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 64 }}>
         <Text style={{ fontSize: 30, fontFamily: fonts.displayBlack, color: colors.ink, lineHeight: 36 }}>Add your mobile number</Text>
-        <Muted style={{ marginBottom: 16 }}>Friends use it to call you on Asta Talk. You need it to continue. The first account to save a number keeps it.</Muted>
+        <Muted style={{ marginBottom: 16 }}>Friends use it to call you on Asta Talk. The first account to save a number keeps it.</Muted>
+        <Button label="Skip for now" variant="secondary" disabled={busy} onPress={() => router.replace("/home")} />
         <Card>
           {error ? <Banner tone="danger">{error}</Banner> : null}
           <Field label="Mobile number" keyboardType="phone-pad" autoComplete="tel" value={number} onChangeText={setNumber} maxLength={20} placeholder="98765 43210" />
