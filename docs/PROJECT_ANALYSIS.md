@@ -80,7 +80,7 @@ Not checked: the mobile screens on a phone, a real call, real SMS, real push, Do
 5. **Sarvam is a single point of failure** for calls and instant translate. Only the assistant has a second provider.
 6. **Closed-app ringing is not ready.** The push code exists, but the Android build has no Firebase file
    (`mobile/google-services.json`), so the phone rings only while the app is open.
-7. **User plans have no payment.** An administrator assigns them. Razorpay covers counters only, untested with real money.
+7. **Payments are untested with real Razorpay.** Users can buy 30 days of a plan ([PAYMENTS.md](PAYMENTS.md)); only made-up Razorpay answers have been used so far. Counter subscriptions are coded without a buying screen.
 8. **Privacy.** Recordings and transcripts are stored: a retention policy and a provider review are still needed.
 9. **Rate limits need Redis** when more than one process runs. The Docker stack has it; the Windows server does not.
 10. **`secrets/local-login.txt`** holds a plain-text login (git-ignored). Never reuse that password on the server.
@@ -92,7 +92,7 @@ Not checked: the mobile screens on a phone, a real call, real SMS, real push, Do
 Ordered by value for a Tamil/Hindi-first product.
 
 **Quick wins (days)**
-1. **Connect payments** (Razorpay) to the existing plans: self-serve upgrade, renewal and invoices.
+1. **Prove payments** with Razorpay test keys and one real payment, then add GST invoices and a reminder before a plan ends.
 2. **Phrasebook / favourites / history:** save translations, search, replay audio from cache.
 3. **Offline-friendly basics:** cache the last translations and language packs for the UI; queue translations when
    the network drops and send when it returns.

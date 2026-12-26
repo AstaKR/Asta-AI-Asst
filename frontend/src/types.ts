@@ -243,6 +243,26 @@ export interface MyPlan {
   unlimited: boolean;
   plans: Plan[];
   payments: boolean;
+  /** Razorpay test mode: only administrators see the buttons on a live server. */
+  payments_test: boolean;
+  /** Codes of the plans this user can buy now. */
+  buyable: string[];
+  /** Days one payment gives. */
+  plan_days: number;
+  expires_at: string | null;
+}
+
+export interface PlanPayment {
+  id: number;
+  user: string | null;
+  plan: string;
+  amount_inr: number;
+  status: "created" | "paid" | "closed";
+  test: boolean;
+  payment_id: string;
+  created_at: string;
+  paid_at: string | null;
+  access_until: string | null;
 }
 
 export interface CostSplit {

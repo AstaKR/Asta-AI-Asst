@@ -246,6 +246,9 @@ export const phoneApi = {
 
 export const planApi = {
   mine: () => request<MyPlan>("/me/plan/"),
+  checkout: (plan: string) => request<{ url: string }>("/me/plan/checkout/", "POST", { plan }),
+  /** Ask the server to look at Razorpay now; `paid` is true for some minutes after a payment came in. */
+  check: () => request<MyPlan & { paid: boolean }>("/me/plan/check/", "POST"),
 };
 
 /** App-to-app dialer: call another user of this app by username or mobile number (free). */

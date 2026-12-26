@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from .auth import DeviceAuthentication, IsCounterDevice, generate_token, hash_secret
 from meetings.errors import BudgetExceeded, ProviderError, ProviderRequestError
+from integrations import secrets
 from quick.views import QuickSpeakView, QuickSpeechView, QuickTextView
 
 from . import razorpay
@@ -184,7 +185,7 @@ class RazorpayWebhookView(APIView):
 
     def post(self, request):
         raw = request.body
-        if not razorpay.verify_signature(raw, request.headers.get("X-Razorpay-Signature", ""), settings.RAZORPAY_WEBHOOK_SECRET):
+        if not razorpay.verify_signature(raw, request.headers.get("X-Razorpay-Signature", ""), secrets.get("razorpay_webhook_secret")):
             return Response({"detail": "Bad signature."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             event = json.loads(raw)

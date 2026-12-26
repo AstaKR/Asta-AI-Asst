@@ -69,7 +69,7 @@ bash deploy/make-env.sh YOUR.DOMAIN      # writes .env with fresh random secrets
 nano .env                                # fill every __FILL__
 ```
 
-Fill `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (all three from the **same** LiveKit project), `SARVAM_API_KEY`, the `EMAIL_*` values; `ANTHROPIC_API_KEY` is optional. Leave `RAZORPAY_*` empty until you use paid counters.
+Fill `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (all three from the **same** LiveKit project), `SARVAM_API_KEY`, the `EMAIL_*` values; `ANTHROPIC_API_KEY` is optional. Leave `RAZORPAY_*` empty: an administrator adds those keys on the website ([PAYMENTS.md](PAYMENTS.md)).
 
 ```bash
 grep -c "__FILL__" .env     # must print 0

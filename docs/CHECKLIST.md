@@ -94,7 +94,8 @@ Legend: [x] done & verified · [~] implemented, verification pending (needs cred
 - [x] Meeting-notes Claude tokens are metered per meeting and included in the admin cost estimate (only Claude notes are priced)
 - [x] Username/password plus email on web and app; email confirmed in Settings; change password; forgot password by emailed code to the confirmed address
 - [x] Email verification, login lockout and password reset by emailed code; users without a confirmed email still need an administrator
-- [ ] Payments for user plans: not connected, changes are manual (Razorpay is coded for counters only)
+- [x] Payments for user plans: 30 days per Razorpay payment, on the website and in the app (backend tests, made-up Razorpay)
+- [ ] The same with Razorpay **test keys**, then one real payment and refund ([PAYMENTS.md](PAYMENTS.md))
 - [x] Mobile redesign: bottom tabs (Calls, Translate, Assistant, Meetings, Settings), Translate tools hub, vector icons instead of emoji, refreshed UI kit (list rows, tiles, icon badges, card shadows, colours matching web), plan card in Settings — typecheck, expo-doctor 20/20, bundle (icons are JS + font: no new native build needed)
 - [x] Voice clone research: `docs/VOICE_CLONE_RESEARCH.md` (Sarvam / ElevenLabs / Google / Azure, consent design)
 - [ ] Ringing with the app closed: needs a Firebase project (FCM) for Android push — waiting for go-ahead

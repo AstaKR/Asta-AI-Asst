@@ -28,6 +28,7 @@ const IncomingCall = lazy(() => import("./components/IncomingCall").then(m => ({
 warmRoute(window.location.pathname);
 
 // Keep sign-in and Home small. Fetch feature code when its route opens.
+const PaidPage = lazy(() => import("./pages/PaidPage").then((m) => ({ default: m.PaidPage })));
 const DialPage = lazy(() => import("./pages/DialPage").then((m) => ({ default: m.DialPage })));
 const FaceToFacePage = lazy(() => import("./pages/FaceToFacePage").then((m) => ({ default: m.FaceToFacePage })));
 const JoinPage = lazy(() => import("./pages/JoinPage").then((m) => ({ default: m.JoinPage })));
@@ -86,6 +87,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/meetings/new" element={guard(<NewMeetingPage />)} />
           <Route path="/meetings/:id" element={guard(<MeetingDetailPage />)} />
           <Route path="/meetings/:id/print" element={guard(<MeetingPrintPage />, false)} />
+          <Route path="/paid" element={<PaidPage />} />
           <Route path="/admin" element={admin(<AdminDashboardPage />)} />
           <Route path="/admin/users" element={admin(<AdminUsersPage />)} />
           <Route path="/admin/plans" element={admin(<AdminPlansPage />)} />

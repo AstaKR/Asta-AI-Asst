@@ -4,7 +4,6 @@ from datetime import date, datetime, time, timedelta
 
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError
-from django.conf import settings
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -14,6 +13,7 @@ from rest_framework.views import APIView
 from .access import get_membership
 from .auth import generate_code, hash_secret
 from .limits import minutes_this_month, refresh_status
+from billing import payments
 from billing.models import Plan
 from quick.models import QuickUsage
 
@@ -201,7 +201,7 @@ class SubscribeView(APIView):
         plan = Plan.objects.filter(code=str(request.data.get("plan_code", "")), active=True, counter_monthly_minutes__gt=0).exclude(razorpay_plan_id="").first()
         if plan is None:
             return Response({"detail": "That plan is not available."}, status=status.HTTP_400_BAD_REQUEST)
-        if not (settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET):
+        if not payments.configured():
             return Response({"detail": "Online payment is not set up yet."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         try:
             sub = razorpay.create_subscription(plan, membership.business)
