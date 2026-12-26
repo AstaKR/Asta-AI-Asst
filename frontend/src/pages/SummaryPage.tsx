@@ -87,7 +87,7 @@ export function SummaryPage() {
             {usage && (
               <>
                 {usage.latency.end_to_audio_ms && (
-                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border-2 border-edge bg-saffron p-4 text-[#1c1712]">
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-edge bg-brand-soft p-4 text-ink">
                     <div>
                       <div className="text-xs font-extrabold tracking-wide uppercase">Typical translation delay</div>
                       <div className="page-title text-[2rem] leading-none">{(usage.latency.end_to_audio_ms.p50 / 1000).toFixed(1)} s</div>

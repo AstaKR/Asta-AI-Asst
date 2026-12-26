@@ -5,6 +5,7 @@ import { ApiError, api, type LanguageSelection } from "../api";
 import { useAuth } from "../auth";
 import { NATIVE_NAMES } from "../lib/languages";
 import type { Room } from "../types";
+import { NIGHT } from "./CallStage";
 import { LanguageKnob } from "./LanguageKnob";
 import { Banner, Button, Icon, Muted, colors, fonts, styles } from "./ui";
 
@@ -44,9 +45,9 @@ export function OriginalVoicePicker({ value, onChange }: { value: number; onChan
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
               accessibilityLabel={v === 0 ? "Off, translation only" : `${v} percent`}
-              style={{ flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 999, borderWidth: 2, borderColor: colors.ink, backgroundColor: on ? colors.saffron : colors.surface }}
+              style={{ flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: on ? colors.brand : colors.line, backgroundColor: on ? colors.brandSoft : colors.surface }}
             >
-              <Text style={{ fontFamily: fonts.sansBold, color: colors.ink }}>{volumeText(v)}</Text>
+              <Text style={{ fontFamily: fonts.sansBold, color: on ? colors.brand : colors.ink }}>{volumeText(v)}</Text>
             </Pressable>
           );
         })}
@@ -105,18 +106,18 @@ export function InCallOptions({ code, current, onRoomUpdate }: { code: string; c
         }}
         accessibilityRole="button"
         accessibilityLabel="Change my languages and their original voice volume"
-        style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, borderWidth: 2, borderColor: colors.ink, borderRadius: 999, backgroundColor: colors.surface, paddingHorizontal: 14, marginBottom: 10 }}
+        style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, borderWidth: 1, borderColor: NIGHT.line, borderRadius: 999, backgroundColor: NIGHT.panel, paddingHorizontal: 14, marginBottom: 10 }}
       >
-        <Icon name="options" size={18} />
-        <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontFamily: fonts.sansBold, color: colors.ink }}>
+        <Icon name="options" size={18} color={NIGHT.ink} />
+        <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontFamily: fonts.sansBold, color: NIGHT.ink }}>
           Speak {name(current.spoken_language)} · Hear {name(current.listen_language)} · Original {volumeText(volume)}
         </Text>
-        <Text style={{ fontSize: 13, fontFamily: fonts.sansBold, color: colors.brand }}>Change</Text>
+        <Text style={{ fontSize: 13, fontFamily: fonts.sansBold, color: NIGHT.mine }}>Change</Text>
       </Pressable>
       {notice ? <Banner tone="warn">{notice}</Banner> : null}
       <Modal visible={sel !== null} animationType="slide" transparent onRequestClose={close}>
-        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(28,23,18,0.5)" }}>
-          <View style={{ maxHeight: "90%", backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 2.5, borderColor: colors.ink }}>
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(12,19,35,0.6)" }}>
+          <View style={{ maxHeight: "90%", backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
             <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 34, gap: 14 }}>
               <Text style={{ fontFamily: fonts.display, fontSize: 22, color: colors.ink }}>Languages and voice</Text>
               {error ? <Banner tone="danger">{error}</Banner> : null}

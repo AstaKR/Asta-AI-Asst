@@ -33,12 +33,12 @@ function Chips({ options, value, onChange }: { options: { code: string; label: s
               paddingHorizontal: 14,
               paddingVertical: 9,
               borderRadius: 999,
-              borderWidth: 2,
-              borderColor: active ? colors.ink : colors.line,
-              backgroundColor: active ? colors.saffron : colors.surface,
+              borderWidth: 1,
+              borderColor: active ? colors.brand : colors.line,
+              backgroundColor: active ? colors.brandSoft : colors.surface,
             }}
           >
-            <Text style={{ fontFamily: fonts.sansBold, color: colors.ink }}>{o.label}</Text>
+            <Text style={{ fontFamily: fonts.sansBold, color: active ? colors.brand : colors.ink }}>{o.label}</Text>
           </Pressable>
         );
       })}

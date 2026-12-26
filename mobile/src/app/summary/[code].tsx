@@ -21,7 +21,7 @@ const DELAY = { fast: ["Fast", "#0f6b5c"], ok: ["Normal", "#8a4b06"], slow: ["Sl
 
 function StatTile({ bg, label, value }: { bg: string; label: string; value: string }) {
   return (
-    <View style={{ width: "48%", backgroundColor: bg, borderRadius: 16, borderWidth: 2, borderColor: colors.ink, padding: 10 }}>
+    <View style={{ width: "48%", backgroundColor: bg, borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 10 }}>
       <Text style={{ fontSize: 11, fontFamily: fonts.sansBold, color: colors.ink, opacity: 0.75, textTransform: "uppercase" }}>{label}</Text>
       <Text style={{ fontSize: 17, fontFamily: fonts.sansBold, color: colors.ink, marginTop: 2 }}>{value}</Text>
     </View>
@@ -59,16 +59,16 @@ export default function Summary() {
         {error ? <Banner tone="danger">{error}</Banner> : null}
         {room && (
           <>
-            <View style={{ backgroundColor: NIGHT.bg, borderRadius: 26, borderWidth: 2.5, borderColor: colors.ink, paddingVertical: 16, paddingHorizontal: 10, marginBottom: 14 }}>
+            <View style={{ backgroundColor: NIGHT.bg, borderRadius: 26, paddingVertical: 16, paddingHorizontal: 10, marginBottom: 14 }}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Person name={me?.display_name ?? "You"} initial={(me?.display_name ?? "Y").slice(0, 1).toUpperCase()} lang={me?.spoken_language} tint="#fbe2a0" />
+                <Person name={me?.display_name ?? "You"} initial={(me?.display_name ?? "Y").slice(0, 1).toUpperCase()} lang={me?.spoken_language} tint="#cdcaff" />
                 <View style={{ alignItems: "center", gap: 4 }}>
                   <Wave live={false} />
                   <Text style={{ fontFamily: fonts.displayBlack, fontSize: 22, color: NIGHT.ink }}>
                     {Math.floor(room.duration_seconds / 60)}:{String(room.duration_seconds % 60).padStart(2, "0")}
                   </Text>
                 </View>
-                <Person name={other?.display_name ?? "Nobody joined"} initial={(other?.display_name ?? "?").slice(0, 1).toUpperCase()} lang={other?.spoken_language} tint="#cfd6f1" />
+                <Person name={other?.display_name ?? "Nobody joined"} initial={(other?.display_name ?? "?").slice(0, 1).toUpperCase()} lang={other?.spoken_language} tint="#a8f0dd" />
               </View>
               <Text style={{ textAlign: "center", color: NIGHT.muted, fontSize: 13, marginTop: 12 }}>
                 {room.status === "ended" ? REASONS[room.end_reason] ?? "Ended" : "Still active"}
@@ -78,11 +78,11 @@ export default function Summary() {
             {usage && (
               <>
                 {e2e ? (
-                  <View style={{ backgroundColor: colors.saffron, borderRadius: 18, borderWidth: 2.5, borderColor: colors.ink, padding: 14, marginBottom: 12 }}>
+                  <View style={{ backgroundColor: colors.brandSoft, borderRadius: 18, padding: 14, marginBottom: 12 }}>
                     <Text style={{ fontSize: 11, fontFamily: fonts.sansBold, color: colors.ink, textTransform: "uppercase" }}>Typical translation delay</Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 }}>
                       <Text style={{ fontSize: 32, fontFamily: fonts.displayBlack, color: colors.ink }}>{(e2e.p50 / 1000).toFixed(1)} s</Text>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.surface, borderRadius: 999, borderWidth: 2, borderColor: colors.ink, paddingHorizontal: 10, paddingVertical: 2 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2 }}>
                         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: delayDot }} />
                         <Text style={{ fontFamily: fonts.sansBold, color: colors.ink }}>{delayText}</Text>
                       </View>

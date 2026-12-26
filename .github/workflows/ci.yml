@@ -24,6 +24,49 @@ jobs:
         working-directory: backend
         run: python -m pytest -q -p no:cacheprovider
 
+      - name: Check migration consistency
+        working-directory: backend
+        run: python manage.py makemigrations --check --dry-run
+
+  recovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover -s deploy -p test_backup.py
+      - name: Restore PostgreSQL and media in a disposable Compose project
+        env:
+          COMPOSE_PROJECT_NAME: recovery_ci
+        run: |
+          set -euo pipefail
+          printf 'POSTGRES_PASSWORD=throwaway\nAPP_DOMAIN=example.invalid\n' > .env
+          compose() { docker compose -f deploy/docker-compose.yml --env-file .env "$@"; }
+          trap 'compose down -v' EXIT
+          compose up -d --wait db
+          compose build backend
+          compose exec -T db psql -U translator -v ON_ERROR_STOP=1 -c "CREATE TABLE recovery_test AS SELECT 42 AS marker"
+          compose run --rm --no-deps -T backend sh -c 'echo sample > /app/media/clip'
+          folder=$(bash deploy/backup.sh --dir "$RUNNER_TEMP/sets")
+          python deploy/backup.py restore "$folder" "$RUNNER_TEMP/restored"
+          compose exec -T db createdb -U translator recovered
+          compose exec -T db pg_restore -U translator -d recovered --exit-on-error < "$RUNNER_TEMP/restored/database.dump"
+          test "$(compose exec -T db psql -U translator -d recovered -Atc 'SELECT marker FROM recovery_test')" = 42
+          grep -qx sample "$RUNNER_TEMP/restored/media_private/clip"
+
+  proxy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate both proxy configurations
+        run: |
+          for file in Caddyfile Caddyfile.selfhosted; do
+            docker run --rm -e APP_DOMAIN=app.example.org -e LIVEKIT_DOMAIN=rtc.example.org \
+              -v "$PWD/deploy/$file:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine \
+              caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          done
+
   web:
     runs-on: ubuntu-latest
     defaults:

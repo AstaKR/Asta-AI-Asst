@@ -5,6 +5,9 @@
  * `endSilenceMs` of quiet (or at `maxTurnMs`). The threshold follows the room's noise floor so a
  * fan or traffic does not count as speech. Turns shorter than `minSpeechMs` are dropped (coughs, clicks).
  */
+// Keep room for onset detection and recorder shutdown within the 30-second speech API limit.
+export const IDLE_RESTART_MS = 3000;
+
 export interface TurnDetectorOptions {
   minThresholdDb?: number; // never treat anything quieter than this as speech
   aboveNoiseDb?: number; // speech must be this much louder than the noise floor
@@ -26,6 +29,9 @@ export function createTurnDetector(opts: TurnDetectorOptions = {}) {
   let lastT: number | null = null;
 
   return {
+    get idle() {
+      return loudSince === null && speechStart === null;
+    },
     get speaking() {
       return speechStart !== null;
     },

@@ -1,5 +1,8 @@
 # Implementation checklist
 
+This list grew phase by phase, so test counts inside a phase are from that time. Current counts and what is
+live: [PROJECT_ANALYSIS.md](PROJECT_ANALYSIS.md). Release gates: [LAUNCH_AUDIT.md](LAUNCH_AUDIT.md).
+
 Legend: [x] done & verified · [~] implemented, verification pending (needs credentials/people) · [ ] pending · [!] blocked
 
 ## Phase 1 — Environment & architecture
@@ -43,11 +46,11 @@ Legend: [x] done & verified · [~] implemented, verification pending (needs cred
 - [x] Android app (Expo SDK 58): username/password login, home, call screen (subtitles, mute, speaker/earpiece, ducking), summary, settings, call-forwarding guide
 - [x] App checks: typecheck, expo-doctor 20/20, Android JS bundle export
 - [!] App on a real phone — needs an EAS (Expo) account or Android Studio
-- [~] Cloud deployment files (Docker Compose: Postgres, Django/gunicorn, worker, Caddy HTTPS); `check --deploy` passes; Docker build not yet run
+- [~] Cloud deployment files (Docker Compose: Postgres, Django/gunicorn, worker, Caddy HTTPS); `check --deploy` passes; the `main` version runs on AWS since December 2026. The joined version's Docker build has not been run
 - [x] Telephony provider research ([TELEPHONY_PROVIDERS.md](TELEPHONY_PROVIDERS.md)) — **regulatory confirmation needed**
-- [ ] Step 2: LiveKit Cloud + server deployment (your accounts)
+- [x] Step 2: server deployment ([AWS_DEPLOY.md](AWS_DEPLOY.md)); live at astatalk.live
 - [ ] Step 3: telephony provider, SIP trunk, inbound dispatch to the right user, outbound calling
-- [ ] Step 4: background calls, ringing incoming calls (push notifications), Play Store release
+- [~] Step 4: push code exists on server and app; ringing with the app closed still needs Firebase and a new build. Play Store release open
 
 ## Meeting Assistant upgrade (LEVELUP SYSTEMS)
 - [x] `meetings` app: Meeting, TranscriptSegment, ActionItem, MeetingJob models + migrations (additive only)
@@ -90,8 +93,8 @@ Legend: [x] done & verified · [~] implemented, verification pending (needs cred
 - [x] Web redesign: token-based light/dark theme (follows OS + toggle), sidebar app shell with mobile drawer, admin section, plan card in Settings
 - [x] Meeting-notes Claude tokens are metered per meeting and included in the admin cost estimate (only Claude notes are priced)
 - [x] Username/password plus email on web and app; email confirmed in Settings; change password; forgot password by emailed code to the confirmed address
-- [ ] Email verification and account lockout; users with no verified number must ask an administrator to reset a forgotten password
-- [ ] Payments (Razorpay) — not connected; plan changes are manual
+- [x] Email verification, login lockout and password reset by emailed code; users without a confirmed email still need an administrator
+- [ ] Payments for user plans: not connected, changes are manual (Razorpay is coded for counters only)
 - [x] Mobile redesign: bottom tabs (Calls, Translate, Assistant, Meetings, Settings), Translate tools hub, vector icons instead of emoji, refreshed UI kit (list rows, tiles, icon badges, card shadows, colours matching web), plan card in Settings — typecheck, expo-doctor 20/20, bundle (icons are JS + font: no new native build needed)
 - [x] Voice clone research: `docs/VOICE_CLONE_RESEARCH.md` (Sarvam / ElevenLabs / Google / Azure, consent design)
 - [ ] Ringing with the app closed: needs a Firebase project (FCM) for Android push — waiting for go-ahead
@@ -117,3 +120,20 @@ Built and tested in code (backend 280+ tests, web vitest, build). Not yet tried 
 - [ ] Idle reset (90 s + 10 s countdown) and "hide page clears text" on the tablet
 - [ ] Pilot: one business, 30 days, then set the real prices
 
+## Robot and call options (live on `main`)
+
+- [x] Mobile robot assistant that carries out requests (`/api/assistant/command/`), 3D Translate screen, robot on/off and "Call without asking"
+- [x] Receiver chooses "I speak", "I hear" and original-voice level before answering (mobile)
+- [x] Groq for the robot, chat and photos when there is no Anthropic key
+- [ ] Tried with a real key and real Tamil speech on a phone
+
+## Blue design and the joined version (`join-blue-design`, not live)
+
+- [x] New look on web and mobile; web assistant with voice; Settings in sections
+- [x] SMS-verified mobile numbers through Twilio (simulated provider in tests)
+- [x] Recovery email changes only after the new address is confirmed
+- [x] Service monitor and crash counts in Admin
+- [x] Paired database and media backup with restore; CI recovery drill and proxy checks written
+- [x] Joined with `main`: blue 3D robot and Translate, Groq, "I speak / I hear", merge migration (359 backend tests)
+- [ ] Look at every mobile screen on a phone; merge into `main` and release
+- [ ] Real SMS, real push, two-phone call, backup restore on the server

@@ -511,7 +511,10 @@ class CallTranscriptConsentView(APIView):
             return Response({"detail": "You are not a participant in this call."}, status=403)
         if room.is_ended:
             return Response({"detail": "This call has ended."}, status=410)
-        save = bool(request.data.get("save", True))
+        # Only an explicit JSON boolean can change recording consent.
+        save = request.data.get("save") if isinstance(request.data, dict) else None
+        if not isinstance(save, bool):
+            return Response({"detail": "Choose whether to save the call."}, status=400)
         me.transcript_consent = save
         me.save(update_fields=["transcript_consent"])
         participants = list(room.participants.all())

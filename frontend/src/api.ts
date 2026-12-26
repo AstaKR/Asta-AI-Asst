@@ -42,7 +42,16 @@ function cookie(name: string): string {
 let csrfReady: Promise<void> | null = null;
 function ensureCsrf(): Promise<void> {
   if (cookie("csrftoken")) return Promise.resolve();
-  csrfReady ??= fetch("/api/auth/csrf/", { credentials: "same-origin" }).then(() => undefined);
+  // Share only the in-flight request. A failed proxy or an expired cookie must be recoverable.
+  csrfReady ??= fetch("/api/auth/csrf/", { credentials: "same-origin" })
+    .catch(() => { throw new ApiError(0, "Cannot reach the server. Check your connection and try again."); })
+    .then(async (res) => {
+      if (!res.ok) throw new ApiError(res.status, messageFrom(await res.json().catch(() => null), res.status));
+      if (!cookie("csrftoken")) {
+        throw new ApiError(0, "Could not start a session. Allow cookies for this site and try again.");
+      }
+    })
+    .finally(() => { csrfReady = null; });
   return csrfReady;
 }
 
@@ -56,11 +65,16 @@ function messageFrom(data: unknown, status: number): string {
     }
   }
   if (status === 429) return "Too many requests — please wait a moment.";
+  // Vite returns an empty 500 when the local API process is down.
+  if (import.meta.env.DEV && status === 500 && data === null) {
+    return "The local API server is unavailable or returned an error. Check Django and try again.";
+  }
+  if ([502, 503, 504].includes(status)) return "The API server is unavailable. Try again when it is back online.";
   if (status >= 500) return "The server had a problem. Please try again.";
   return `Request failed (${status})`;
 }
 
-async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") {
@@ -70,6 +84,7 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
+      signal,
       method,
       headers,
       credentials: "same-origin",
@@ -79,10 +94,16 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
     throw new ApiError(0, "Cannot reach the server. Check your connection.");
   }
   if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => ({}));
+  const data = await res.json().catch(() => null);
   if (!res.ok) {
     const code = data && typeof data === "object" ? (data as { code?: string }).code : undefined;
     throw new ApiError(res.status, messageFrom(data, res.status), code, data);
+  }
+  if (path.startsWith("/auth/") && !data) {
+    throw new ApiError(res.status, "Unexpected response from the sign-in server. Check the website address and try again.");
+  }
+  if (data === null) {
+    throw new ApiError(res.status, "Unexpected response from the server. Please try again.");
   }
   return data as T;
 }
@@ -93,7 +114,13 @@ export interface LanguageSelection {
   voice?: string;
 }
 
+export type ChatTurn = { role: "user" | "assistant"; content: string };
+
 export const api = {
+  reportCrash: () => request<void>("/monitoring/crash/", "POST", { platform: "web" }),
+  assistantConfig: () => request<{ enabled: boolean }>("/assistant/config/"),
+  askAssistant: (messages: ChatTurn[], language: string) =>
+    request<{ reply: string }>("/assistant/chat/", "POST", { messages, language }),
   health: () => request<{ status: string; translation_enabled: boolean }>("/health/"),
   languages: () =>
     request<{ languages: { code: string; name: string }[]; voices: string[]; default_voice: string; translation_enabled: boolean }>(
@@ -101,13 +128,14 @@ export const api = {
     ),
   me: () => request<User>("/auth/me/"),
   login: (username: string, password: string) => request<User>("/auth/login/", "POST", { username, password }),
-  register: (username: string, password: string, email: string, display_name: string, phone: string) =>
-    request<User>("/auth/register/", "POST", { username, password, email, display_name, phone }),
+  register: (username: string, password: string, email: string, display_name: string) =>
+    request<User>("/auth/register/", "POST", { username, password, email, display_name }),
   logout: () => request<void>("/auth/logout/", "POST"),
   /** Mails a code to the account's email (or to `email`, which is saved on the account first). */
   requestEmailCode: (email?: string) =>
     request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/email/request/", "POST", email ? { email } : {}),
-  savePhone: (number: string) => request<User>("/auth/phone/", "PUT", { number }),
+  requestPhoneCode: (number: string) => request<{sent_to:string}>("/auth/phone/request/", "POST", { number }),
+  verifyPhone: (number: string, code: string) => request<User>("/auth/phone/", "PUT", { number, code }),
   removePhone: () => request<User>("/auth/phone/", "DELETE"),
   verifyEmail: (code: string) => request<User>("/auth/email/verify/", "POST", { code }),
   changePassword: (old_password: string, new_password: string) =>
@@ -117,7 +145,7 @@ export const api = {
   confirmPasswordReset: (email: string, code: string, new_password: string) =>
     request<void>("/auth/password/reset/confirm/", "POST", { email, code, new_password }),
   savePreferences: (prefs: Partial<Preferences>) => request<Preferences>("/preferences/", "PUT", prefs),
-  rooms: () => request<Room[]>("/rooms/"),
+  rooms: (limit?: number) => request<Room[]>(limit ? `/rooms/?limit=${limit}` : "/rooms/"),
   createRoom: (sel: LanguageSelection, video = false) => request<Room>("/rooms/", "POST", { ...sel, video }),
   room: (code: string) => request<Room | RoomPreview>(`/rooms/${encodeURIComponent(code)}/`),
   joinRoom: (code: string, sel: LanguageSelection) => request<Room>(`/rooms/${encodeURIComponent(code)}/join/`, "POST", sel),
@@ -192,12 +220,13 @@ export const quickApi = {
   text: (body: { text: string; source_language: string; target_language: string; speak: boolean }) =>
     request<QuickResult>("/quick/text/", "POST", body),
   /** `pair` ("ta,hi"): hands-free conversation; the spoken language is detected and translated into the other. */
-  speech: (file: Blob, name: string, fields: { source_language: string; target_language: string; speak: boolean; pair?: string }) => {
+  speech: (file: Blob, name: string, fields: { source_language: string; target_language: string; speak: boolean; transcribe_only?: boolean; pair?: string }) => {
     const form = new FormData();
     form.append("file", file, name);
     form.append("source_language", fields.source_language);
     form.append("target_language", fields.target_language);
     form.append("speak", String(fields.speak));
+    if (fields.transcribe_only) form.append("transcribe_only", "true");
     if (fields.pair) form.append("pair", fields.pair);
     return uploadWithProgress<QuickResult>("/quick/speech/", form);
   },
@@ -254,7 +283,20 @@ export const planApi = {
   mine: () => request<MyPlan>("/me/plan/"),
 };
 
+export interface Monitoring {
+  since: number;
+  checked: number;
+  events: Record<"login_rejected" | "login_error" | "translation_error" | "api_error" | "web_crash" | "mobile_crash", { count: number; last: number | null }>;
+}
+
 export const adminApi = {
+  monitoring: (signal: AbortSignal) => request<Monitoring>("/admin/monitoring/", "GET", undefined, signal),
+  async health(signal: AbortSignal) {
+    const response = await fetch("/api/health/", { signal, cache: "no-store", credentials: "omit" });
+    const result = await response.json();
+    if (typeof result.database !== "boolean" || typeof result.cache !== "boolean") throw new Error("Health unavailable");
+    return result as { database: boolean; cache: boolean };
+  },
   overview: (days = 14) => request<AdminOverview>(`/admin/overview/?days=${days}`),
   users: (q = "", page = 1) => request<Paginated<AdminUser>>(`/admin/users/?${new URLSearchParams({ q, page: String(page) })}`),
   user: (id: number) => request<AdminUser>(`/admin/users/${id}/`),
@@ -274,7 +316,7 @@ export const directApi = {
     request<DirectCall>("/direct/calls/", "POST", body),
   list: () => request<DirectCall[]>("/direct/calls/"),
   get: (id: string) => request<DirectCall>(`/direct/calls/${id}/`),
-  incoming: () => request<DirectCall[]>("/direct/incoming/"),
+  incoming: (signal?: AbortSignal) => request<DirectCall[]>("/direct/incoming/", "GET", undefined, signal),
   answer: (id: string, body: { spoken_language?: string; listen_language?: string } = {}) =>
     request<DirectCall>(`/direct/calls/${id}/answer/`, "POST", body),
   /** Callee: decline. Caller: cancel while it rings. */

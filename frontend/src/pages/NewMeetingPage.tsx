@@ -9,7 +9,7 @@ import { MeetingRecorder } from "../components/meetings/MeetingRecorder";
 import type { MeetingConfig } from "../types";
 
 const TABS = [
-  { key: "live", title: "Live meeting", icon: MeetingIcon, hint: "Group meeting in the room: who said what, with live notes. Audio is recorded too." },
+  { key: "live", title: "Live meeting", icon: MeetingIcon, hint: "Place your microphone near the group to record audio and take live notes." },
   { key: "record", title: "Record", icon: MicIcon, hint: "Record this device’s microphone, then transcribe." },
   { key: "upload", title: "Upload file", icon: ArrowIcon, hint: "WAV, MP3, M4A, WebM, OGG, FLAC or AAC from a recorder or phone." },
 ] as const;
@@ -27,8 +27,8 @@ export function NewMeetingPage() {
   return (
     <Layout>
       <p className="eyebrow">New meeting</p>
-      <h1 className="page-title mt-1 text-[clamp(2.2rem,5.5vw,3.2rem)]">How shall we capture it?</h1>
-      <div className="mt-7 grid grid-cols-3 gap-2.5" role="tablist">
+      <h1 className="page-title mt-1 text-[clamp(2.2rem,5.5vw,3.2rem)]">Capture a meeting</h1>
+      <div className="mt-6 grid grid-cols-3 border-b border-line" role="tablist">
         {TABS.map((t) => {
           const on = tab === t.key;
           return (
@@ -37,9 +37,7 @@ export function NewMeetingPage() {
               role="tab"
               aria-selected={on}
               onClick={() => setTab(t.key)}
-              className={`flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-2xl border-[2.5px] border-edge px-2 py-2 text-[0.85rem] font-bold transition duration-200 sm:flex-row sm:gap-2.5 sm:text-[0.95rem] ${
-                on ? "-rotate-1 bg-saffron text-[#1c1712] shadow-[4px_4px_0_var(--color-shadow)]" : "bg-surface hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--color-shadow)]"
-              }`}
+              className={`flex min-h-16 flex-col items-center justify-center gap-1 border-b-2 text-sm font-bold sm:flex-row sm:gap-2 ${on ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`}
             >
               <t.icon width={22} height={22} className={t.key === "upload" ? "-rotate-90" : ""} />
               {t.title}
@@ -47,8 +45,8 @@ export function NewMeetingPage() {
           );
         })}
       </div>
-      <p className="wm-hand mt-4 text-[1.15rem] text-muted">{active.hint}</p>
-      <div className="card mt-4 p-5 sm:p-6">
+      <p className="mt-5 text-base text-muted">{active.hint}</p>
+      <div className="mt-5 border-b border-line pb-6">
         {error && <ErrorBanner message={error} />}
         {!config && !error && <p className="text-sm text-muted">Loading…</p>}
         {config && tab === "live" && <LiveMeeting config={config} />}

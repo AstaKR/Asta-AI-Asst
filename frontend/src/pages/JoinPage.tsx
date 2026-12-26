@@ -65,7 +65,7 @@ export function JoinPage() {
       <p className="mt-3 flex items-center gap-2 text-sm text-muted">
         Invite code <span className="sticker !text-sm font-mono tracking-[0.18em]">{code}</span>
       </p>
-      <div className="card mt-7 space-y-7 p-5 sm:p-7">
+      <div className="call-setup mt-5 space-y-5 border-t border-line pt-5">
         {error && <ErrorBanner message={error} />}
         {preview?.status === "ended" ? (
           <p className="text-sm text-muted">

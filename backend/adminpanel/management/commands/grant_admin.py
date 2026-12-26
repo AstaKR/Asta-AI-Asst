@@ -21,7 +21,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, phone=None, username=None, revoke=False, **opts):
         if phone:
-            row = PhoneNumber.objects.select_related("user").filter(number=phone.replace(" ", "")).first()
+            row = PhoneNumber.verified().select_related("user").filter(number=phone.replace(" ", "")).first()
             if not row:
                 raise CommandError("No user with that phone number. Sign in once in the app first.")
             user = row.user

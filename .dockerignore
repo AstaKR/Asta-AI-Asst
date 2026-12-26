@@ -1,0 +1,30 @@
+# Only the app sources and proxy configuration are needed by deploy/*.Dockerfile.
+**
+!backend/
+!backend/**
+!translation_worker/
+!translation_worker/**
+!frontend/
+!frontend/**
+!deploy/
+!deploy/Caddyfile
+!deploy/*.Dockerfile
+
+# Keep runtime state and host-specific artifacts out of every stage.
+**/.env
+**/.env.*
+**/secrets
+**/*.key
+**/*.pem
+**/*.local.json
+**/*.sqlite3*
+**/*.log
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.venv
+**/node_modules
+**/*.tsbuildinfo
+backend/media_private
+backend/staticfiles
+frontend/dist

@@ -1,0 +1,117 @@
+.asta-desk { max-width: 46rem; margin: 0 auto; overflow-wrap: anywhere; }
+.asta-art { width: 210px; height: 130px; position: relative; margin: 0 auto 12px; color: #8279ff; }
+.asta-art::before { content: ""; position: absolute; inset: -35% -55%; background: radial-gradient(ellipse, #948bff30, transparent 68%); pointer-events: none; }
+.asta-art svg { position: absolute; inset: 0; width: 100%; animation: twinkle 3s ease-in-out infinite alternate; }
+.asta-shadow { position: absolute; bottom: 1px; left: 34%; width: 32%; height: 9px; background: #5a57ad44; border-radius: 100%; filter: blur(5px); }
+.asta-bot { position: absolute; left: 45px; top: 15px; width: 120px; height: 90px; animation: hover-bot 4s ease-in-out infinite; }
+.asta-shell { position: absolute; inset: 0; border-radius: 48% 48% 44% 44% / 55% 55% 44% 44%; background: radial-gradient(ellipse at 40% 10%, white 15%, #e8eeff 55%, #bbc5f9 83%, #9998dc); box-shadow: inset 0 3px 5px white, inset 0 -6px 9px #7179da66, 0 5px 12px #3849ae35; }
+.asta-ear { position: absolute; width: 20px; height: 39px; left: -6px; top: 32px; border-radius: 55% 40% 40% 55%; background: linear-gradient(100deg,#3627b7,#8079ff 35%,#37299b); box-shadow: inset 2px 3px 4px #c9d7ff88; }
+.asta-ear.right { left: auto; right: -6px; transform: scaleX(-1); }
+.asta-visor { position: absolute; inset: 15px 12px 11px; border-radius: 44% 44% 40% 40% / 52% 52% 43% 43%; background: radial-gradient(ellipse at 45% -25%,#7385bb,#19244b 54%,#080f2a); box-shadow: inset 0 3px 6px #070d2d, 0 2px 3px white; transition: transform .3s; }
+.asta-eyes { display: flex; justify-content: space-between; position: absolute; inset: 31% 25% auto; animation: blink-bot 5s infinite; }
+.asta-eyes i { width: 10px; height: 19px; border-radius: 10px; background: #91faff; box-shadow: 0 0 11px #4aeaffaa; }
+.asta-smile { position: absolute; left: 42%; top: 62%; width: 16%; height: 12%; border: 3px solid #91faff; border-top: none; border-radius: 0 0 14px 14px; }
+.asta-art[data-state=focus] .asta-visor { transform: translateY(5px); }
+.asta-art[data-state=busy] .asta-bot { animation: ponder 1.2s ease-in-out infinite alternate; }
+.asta-art[data-state=busy] .asta-eyes i { animation: ponder-eye .65s infinite alternate; }
+.asta-art[data-state=busy] .asta-eyes i+i { animation-delay: -.5s; }
+@keyframes hover-bot { 0%,100% { transform: translateY(1px) rotate(-4deg); } 50% { transform: translateY(-7px) rotate(3deg); } }
+@keyframes blink-bot { 0%,45%,50%,100% { transform: scaleY(1); } 48% { transform: scaleY(.08); } }
+@keyframes twinkle { to { opacity: .45; transform: scale(.91); } }
+@keyframes ponder { to { transform: rotate(10deg) translateY(-6px); } }
+@keyframes ponder-eye { to { transform: scaleY(.35); } }
+.asta-question { margin-top:20px; padding:16px 16px 12px; border:1px solid var(--color-edge); border-radius:24px; background:var(--color-surface); box-shadow:0 10px 32px #43489e12; }
+.asta-question textarea {display:block;width:100%;font-size:1.05rem;line-height:1.5;resize:vertical;min-height:52px;max-height:24dvh;outline:none;background:transparent}
+.asta-chat-head .asta-art::before {inset-inline:-15%}
+.asta-row,.asta-chat-head {display:flex;align-items:center;gap:8px}
+.asta-row {justify-content:flex-end;color:var(--color-brand)}
+.asta-chat-head {border-bottom:1px solid var(--color-line);padding-bottom:12px}
+.asta-chat-head .asta-art {margin:0 -10px 0 -24px}
+.asta-question button.asta-mic {background:var(--color-brand-soft);color:var(--color-brand);border-radius:50%}
+.asta-question button.asta-stop {background:#c13443;border-radius:50%}
+.asta-question button.asta-cancel {width:auto;background:transparent;color:var(--color-muted);font-size:.9rem}
+.asta-art[data-state=listening] .asta-bot {animation:asta-listen .9s ease-in-out infinite alternate}
+.asta-art[data-state=listening] .asta-ear {box-shadow:0 0 0 7px #665cff22,0 0 0 15px #665cff15}
+.asta-art[data-state=speaking] .asta-smile {background:#91faff;border-radius:50%;animation:asta-talk .22s ease-in-out infinite alternate}
+@keyframes asta-talk {from{transform:scaleY(.35)}to{transform:scaleY(1.5)}}
+@keyframes asta-listen {from{transform:rotate(-9deg)}to{transform:rotate(-13deg) translateY(-5px)}}
+.asta-feed article button {display:flex;align-items:center;gap:6px;min-height:44px;font-weight:600}
+.asta-feed article button:disabled {opacity:.55}
+.asta-feed article svg {width:17px;height:17px}
+.asta-feed article {animation:asta-arrive .25s ease-out}
+@keyframes asta-arrive {from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){.asta-feed article{animation:none}}
+.asta-question:focus-within { border-color: var(--color-brand); box-shadow: 0 0 0 4px var(--color-brand-soft); }
+.asta-question textarea::placeholder { color: var(--color-muted); }
+.asta-question select { min-height: 44px; max-width: 7rem; font-size: .88rem; color: var(--color-brand); background: var(--color-surface); }
+.asta-question button { width: 46px; height: 46px; border-radius: 18px; color: white; background: #4e48cf; display: grid; place-items: center; }
+.asta-question button:disabled { opacity: .55; }
+.asta-feed { min-height:clamp(120px,31dvh,360px); max-height: 38dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 0; }
+.asta-feed p {white-space:pre-wrap;line-height:1.65}
+.asta-feed p[data-role=user] {max-width:88%;padding:10px 16px}
+.asta-feed p[data-role=user] { align-self: flex-end; background: var(--color-brand-soft); border-radius: 18px 18px 4px 18px; }
+.asta-desk:has(.asta-feed) .asta-art { zoom: .6; }
+@media(max-width: 680px) {
+  .asta-question { padding: 7px 7px 7px 14px; border-radius: 20px; }
+  .asta-question textarea {font-size:1rem;padding-top:5px}
+  .asta-art { zoom: .85; }
+  .asta-art::before { inset-inline: -25%; }
+}
+@media(prefers-reduced-motion: reduce) { .asta-art * { animation: none !important; transition: none !important; } }
+
+.home-layout {
+  display:grid;grid-template-columns:minmax(0,1.55fr) minmax(310px,1fr);
+  max-width:1120px;margin:clamp(40px,10vh,120px) auto 48px;
+  gap:clamp(40px,5vw,86px);
+}
+.home-layout .asta-desk {margin:0;min-width:0}
+.asta-welcome {display:flex;align-items:center;gap:4px}
+.asta-welcome .asta-art {flex:none;margin:0 -12px 0 -30px;zoom:.87}
+.asta-welcome h1 {font-size:clamp(26px,2.8vw,40px);letter-spacing:-.04em}
+.asta-welcome p {font-size:16px}
+
+.asta-question button {flex-shrink:0}
+.asta-actions {display:flex;gap:12px;margin-top:28px}
+.asta-actions > * {flex:1;min-height:54px}
+.asta-tools {display:grid;grid-template-columns:repeat(4,1fr);margin-top:32px;gap:8px}
+.asta-tools a.btn-ghost {height:auto;display:flex;flex-direction:column;gap:12px;padding:6px 0;font-weight:600;font-size:14px;white-space:normal;text-align:center}
+.asta-tools a.btn-ghost:hover {background:transparent;color:var(--color-brand)}
+.asta-tools svg {width:56px;height:56px;padding:15px;border-radius:50%;background:#e1e8ff;color:#364dc6;transition:transform .2s}
+.asta-tools a:nth-child(2) svg {background:#ffe4d3;color:#ae4623}
+.asta-tools a:nth-child(3) svg {background:#cdf3ea;color:#126557}
+.asta-tools a:nth-child(4) svg {background:#ede4ff;color:#6a38b0}
+@media(prefers-reduced-motion:no-preference) {
+  .asta-tools a:hover svg {transform:translateY(-4px)}
+}
+.home-history {border-left:1px solid var(--color-edge);padding-left:clamp(24px,3vw,50px);min-width:0}
+.home-history h2 {font-size:26px;letter-spacing:-.04em;font-weight:700;margin:18px 0}
+.home-history section {border-top:1px solid var(--color-line)}
+.activity-empty {display:flex;flex-direction:column;align-items:center;gap:12px;padding:52px 0;color:var(--color-muted)}
+.activity-empty a {color:var(--color-brand);display:flex;align-items:center;gap:6px;font-weight:650;font-size:14px;min-height:44px}
+@media(max-width:950px) {
+  .home-layout {display:block;max-width:640px;margin:22px auto}
+  .home-history {border:0;padding:0;margin-top:36px}
+  .home-history h2 {display:none}
+  .activity-empty {padding:24px 0}
+}
+@media(max-width:550px) {
+  .home-layout {margin:6px auto}
+  .asta-welcome .asta-art {zoom:.62;margin-left:-36px;margin-right:-22px}
+  .asta-welcome p {font-size:14px}
+  .asta-actions {margin-top:18px;gap:8px}
+  .asta-actions > * {padding-inline:4px;font-size:14px;min-height:48px}
+  .asta-tools {margin-top:20px;gap:4px}
+  .asta-tools a.btn-ghost {font-size:12px;gap:7px}
+  .asta-tools svg {width:46px;height:46px;padding:12px}
+  .asta-question select {max-width:76px}
+  .home-history {margin-top:20px}
+}
+@media(min-width:951px){
+  .home-layout:has(.asta-feed) {margin-top:12px}
+}
+@media(max-width:550px){
+  .home-layout:has(.asta-feed) .home-history {border-top:1px solid var(--color-line);padding-top:15px}
+  .asta-chat-head .asta-art {zoom:.47!important}
+  .asta-chat-head {gap:6px}
+  .asta-chat-head .btn-ghost {padding-inline:6px}
+}

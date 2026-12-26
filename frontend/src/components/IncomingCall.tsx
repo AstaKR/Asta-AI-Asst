@@ -5,7 +5,8 @@ import { ApiError, directApi } from "../api";
 import { useAuth } from "../auth";
 import { NATIVE_NAMES } from "../lib/languages";
 import type { DirectCall } from "../types";
-import { PhoneIcon, PhoneOffIcon } from "./Icons";
+import { avatarColor, initialOf } from "../lib/smartDial";
+import { CameraIcon, PhoneIcon, PhoneOffIcon } from "./Icons";
 
 const POLL_MS = 3000;
 
@@ -46,26 +47,42 @@ export function IncomingCall() {
   const navigate = useNavigate();
   const [ringing, setRinging] = useState<DirectCall[]>([]);
   const [error, setError] = useState("");
+  const [pending, setPending] = useState<"answer" | "decline" | null>(null);
+  const revision = useRef(0);
   const title = useRef(document.title);
 
   useEffect(() => {
-    if (!user) return;
-    let alive = true;
-    const tick = () =>
-      directApi
-        .incoming()
-        .then((r) => alive && setRinging(r))
-        .catch(() => undefined);
+    if (!user?.id || pending) return;
+    let controller: AbortController | undefined;
+    let checking = false;
+    const tick = async () => {
+      if (checking) return;
+      checking = true;
+      controller = new AbortController();
+      const request = ++revision.current;
+      const timeout = window.setTimeout(() => controller?.abort(), 10000);
+      try {
+        const incoming = await directApi.incoming(controller.signal);
+        if (request === revision.current) setRinging(current => !current.length && !incoming.length ? current : incoming);
+      } catch {
+        // The next poll retries a transient network failure.
+      } finally {
+        window.clearTimeout(timeout);
+        checking = false;
+      }
+    };
     void tick();
     const id = setInterval(tick, POLL_MS);
     return () => {
-      alive = false;
+      revision.current++;
+      controller?.abort();
       clearInterval(id);
     };
-  }, [user]);
+  }, [user?.id, pending]);
 
   const call = ringing[0];
-  useRing(Boolean(call));
+  useRing(Boolean(call) && !pending);
+  useEffect(() => setError(""), [call?.id]);
   useEffect(() => {
     const original = title.current;
     if (call) document.title = `📞 ${call.other_name} is calling`;
@@ -77,6 +94,8 @@ export function IncomingCall() {
   if (!call) return null;
 
   async function answer() {
+    revision.current++;
+    setPending("answer");
     setError("");
     try {
       await directApi.answer(call.id, {
@@ -87,30 +106,42 @@ export function IncomingCall() {
       navigate(`/call/${call.room_code}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not answer");
+    } finally {
+      setPending(null);
     }
   }
 
   async function decline() {
-    setRinging((r) => r.filter((c) => c.id !== call.id));
-    await directApi.decline(call.id).catch(() => undefined);
+    revision.current++;
+    setPending("decline");
+    setError("");
+    try {
+      await directApi.decline(call.id);
+      setRinging(r => r.filter(c => c.id !== call.id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not decline. Try again.");
+    } finally {
+      setPending(null);
+    }
   }
 
   return (
-    <div className="fixed inset-x-0 top-4 z-50 flex justify-center px-4" role="alertdialog" aria-label="Incoming call">
-      <div className="card w-full max-w-sm p-5 shadow-xl">
+    <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4" role="alertdialog" aria-label="Incoming call">
+      <div className="call-alert">
+        <span aria-hidden="true" className={`caller ${avatarColor(call.other_username)}`}>{initialOf(call.other_name || call.other_username)}</span>
         <p className="eyebrow text-accent">Incoming {call.video ? "video" : "voice"} call</p>
-        <p className="mt-1 text-xl font-semibold text-ink">{call.other_name}</p>
-        <p className="text-sm text-muted">
+        <p className="mt-1 text-2xl max-w-full font-semibold text-ink">{call.other_name}</p>
+        <p className="max-w-full text-sm text-muted">
           @{call.other_username}
-          {call.other_language ? ` · speaks ${NATIVE_NAMES[call.other_language] ?? call.other_language}` : ""} · translated by AI
+          {call.other_language ? ` · speaks ${NATIVE_NAMES[call.other_language] ?? call.other_language}` : ""}
         </p>
         {error && <p className="mt-2 text-sm text-danger">{error}</p>}
-        <div className="mt-4 flex gap-3">
-          <button className="btn-danger flex-1" onClick={() => void decline()}>
-            <PhoneOffIcon width={18} height={18} /> Decline
+        <div className="mt-5 flex w-full gap-3">
+          <button disabled={Boolean(pending)} onClick={() => void decline()}>
+            <PhoneOffIcon width={18} height={18} /> {pending === "decline" ? "Declining…" : "Decline"}
           </button>
-          <button className="btn-primary flex-1" onClick={() => void answer()}>
-            <PhoneIcon width={18} height={18} /> Answer
+          <button disabled={Boolean(pending)} onClick={() => void answer()}>
+            {call.video ? <CameraIcon width={18} height={18} /> : <PhoneIcon width={18} height={18} />} {pending === "answer" ? "Connecting…" : "Answer"}
           </button>
         </div>
       </div>

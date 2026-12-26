@@ -78,7 +78,7 @@ export function MeetingSetupFields({
       <label className="flex items-start gap-3 rounded-xl bg-subtle px-4 py-3 text-sm">
         <input
           type="checkbox"
-          className="mt-1"
+          className="mt-1 size-5 shrink-0 accent-brand"
           checked={value.consent}
           onChange={(e) => onChange({ ...value, consent: e.target.checked })}
         />

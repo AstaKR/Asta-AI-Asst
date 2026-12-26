@@ -19,14 +19,14 @@ export function RobotTalk() {
   return (
     <View style={{ gap: 8 }} accessibilityLiveRegion="polite">
       {heard ? <Muted style={{ fontSize: 13 }}>“{heard}”</Muted> : null}
-      {said ? <Text style={{ fontFamily: fonts.sansBold, fontSize: 16, lineHeight: 23, color: colors.ink }}>{said}</Text> : null}
+      {said ? <Text selectable style={{ fontFamily: fonts.sansBold, fontSize: 16, lineHeight: 23, color: colors.ink }}>{said}</Text> : null}
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {choices.map((c) => (
         <Pressable
           key={c.contact?.id ?? c.to}
           onPress={() => choose(c)}
           accessibilityRole="button"
-          style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 46, paddingHorizontal: 14, borderWidth: 2, borderColor: colors.ink, borderRadius: 999, backgroundColor: colors.saffron }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 46, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.brandSoft }}
         >
           <Icon name={c.video ? "videocam" : "call"} size={18} />
           <Text numberOfLines={1} style={{ flex: 1, fontFamily: fonts.sansBold, color: colors.ink }}>
@@ -44,8 +44,8 @@ export function RobotTalk() {
 /** The robot's face without 3D, for phones that cannot draw it. */
 export function FlatRobot({ size }: { size: number }) {
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2.5, borderColor: colors.ink, backgroundColor: colors.saffron, alignItems: "center", justifyContent: "center" }}>
-      <Icon name="happy" size={size * 0.62} />
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" }}>
+      <Icon name="happy" size={size * 0.62} color={colors.brand} />
     </View>
   );
 }

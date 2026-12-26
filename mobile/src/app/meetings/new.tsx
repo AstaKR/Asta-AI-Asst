@@ -12,7 +12,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, meetingsApi, type UploadFile } from "../../api";
 import { MeetingSetup, defaultMeetingSetup, type MeetingSetupValue } from "../../components/MeetingSetup";
-import { Banner, Button, Card, Muted, Screen, colors } from "../../components/ui";
+import { Banner, Button, Muted, Screen, colors } from "../../components/ui";
 import { checkUploadFile, formatClock } from "../../lib/meetings";
 import type { MeetingConfig } from "../../types";
 
@@ -34,14 +34,14 @@ export default function NewMeetingScreen() {
 
   return (
     <Screen>
-      <View style={{ flexDirection: "row", backgroundColor: colors.subtle, borderRadius: 12, padding: 4, marginBottom: 14 }} accessibilityRole="tablist">
+      <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: colors.line, marginBottom: 14 }} accessibilityRole="tablist">
         {TABS.map((t) => (
           <Pressable
             key={t.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t.key }}
             onPress={() => setTab(t.key)}
-            style={{ flex: 1, paddingVertical: 10, borderRadius: 9, backgroundColor: tab === t.key ? "#fff" : "transparent", alignItems: "center" }}
+            style={{ flex: 1, minHeight: 46, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: tab === t.key ? colors.brand : "transparent", alignItems: "center" }}
           >
             <Text style={{ fontWeight: "700", color: tab === t.key ? colors.ink : colors.muted }}>{t.title}</Text>
           </Pressable>
@@ -80,7 +80,7 @@ function LiveForm(_props: { config: MeetingConfig }) {
   }
 
   return (
-    <Card>
+    <View style={{paddingVertical: 12, gap: 12}}>
       <Muted style={{ marginBottom: 12 }}>
         Group meeting in the room: put the phone in the middle of the table. You get who said what and live notes while you talk, and the
         audio is saved.
@@ -88,7 +88,7 @@ function LiveForm(_props: { config: MeetingConfig }) {
       {error ? <Banner tone="danger">{error}</Banner> : null}
       <MeetingSetup value={setup} onChange={setSetup} allowAuto showTranslation={false} />
       <Button label="Start meeting" onPress={() => void start()} busy={busy} disabled={!setup.consent || !setup.title.trim()} style={{ marginTop: 16 }} />
-    </Card>
+    </View>
   );
 }
 
@@ -157,7 +157,7 @@ function RecordForm({ config }: { config: MeetingConfig }) {
   }
 
   return (
-    <Card>
+    <View style={{paddingVertical: 12, gap: 12}}>
       {error ? <Banner tone="danger">{error}</Banner> : null}
       <MeetingSetup value={setup} onChange={setSetup} />
       <View style={{ alignItems: "center", marginVertical: 18 }}>
@@ -175,7 +175,7 @@ function RecordForm({ config }: { config: MeetingConfig }) {
       )}
       {phase === "stopped" && <Button label="Upload and transcribe" onPress={() => void upload()} disabled={!setup.consent} />}
       {phase === "uploading" && <Button label={`Uploading ${Math.round(progress * 100)}%…`} onPress={() => undefined} busy />}
-    </Card>
+    </View>
   );
 }
 
@@ -209,7 +209,7 @@ function UploadForm({ config }: { config: MeetingConfig }) {
   }
 
   return (
-    <Card>
+    <View style={{paddingVertical: 12, gap: 12}}>
       {error ? <Banner tone="danger">{error}</Banner> : null}
       <Button label={file ? `${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)` : "Choose audio file"} variant="secondary" onPress={() => void pick()} />
       <Muted style={{ marginTop: 6, marginBottom: 14, fontSize: 12 }}>
@@ -223,6 +223,6 @@ function UploadForm({ config }: { config: MeetingConfig }) {
         disabled={!file || !setup.consent || !setup.title.trim()}
         style={{ marginTop: 16 }}
       />
-    </Card>
+    </View>
   );
 }

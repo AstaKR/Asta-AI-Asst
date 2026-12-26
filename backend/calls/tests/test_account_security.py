@@ -121,7 +121,11 @@ def test_changing_email_needs_new_verification():
     res = client.post("/api/auth/email/request/", {"email": "new@example.com"}, format="json")
     assert res.status_code == 200 and django_mail.outbox[-1].to == ["new@example.com"]
     me = client.get("/api/auth/me/").json()
-    assert me["email"] == "new@example.com" and me["email_verified"] is False
+    assert me["email"] == EMAIL_NORMAL and me["email_verified"]
+    assert me["email_verification"]["email"] == "new@example.com"
+    updated = client.post("/api/auth/email/verify/", {"code": last_code()}, format="json").json()
+    assert updated["email"] == "new@example.com" and updated["email_verified"]
+    assert updated["email_verification"] is None
 
 
 @pytest.mark.django_db
@@ -161,10 +165,14 @@ def test_change_password_keeps_this_device_signed_in():
 
 
 @pytest.mark.django_db
-def test_password_reset_by_email_code():
+def test_password_reset_by_email_code(settings):
+    settings.LOGIN_FAIL_LIMIT_USER = 1
     client, body = register()
     verify_email(client)
     anon = APIClient()
+    login = "/api/auth/login/"
+    assert anon.post(login, {"username": "asha", "password": "wrong"}, format="json").status_code == 400
+    assert anon.post(login, {"username": "asha", "password": PASSWORD}, format="json").status_code == 429
     assert anon.post("/api/auth/password/reset/request/", {"email": EMAIL}, format="json").status_code == 200
     assert "reset your password" in django_mail.outbox[-1].body
     res = anon.post("/api/auth/password/reset/confirm/", {"email": EMAIL, "code": last_code(), "new_password": NEW_PASSWORD}, format="json")
@@ -240,3 +248,31 @@ def test_smtp_failure_returns_502_without_leaking(settings, monkeypatch):
     monkeypatch.setattr(views.mail, "send_code", boom)
     res = client.post("/api/auth/email/request/", {}, format="json")
     assert res.status_code == 502 and res.json()["code"] == "email_failed"
+    assert client.post("/api/auth/email/verify/", {"code": last_code()}, format="json").status_code == 200
+
+
+@pytest.mark.django_db
+def test_signup_code_survives_refresh_and_is_account_bound(monkeypatch):
+    codes = iter(["123456", "654321"])
+    monkeypatch.setattr("accounts.mail.generate_code", lambda: next(codes))
+    first, body = register()
+    assert body["email_verification"]["email"] == EMAIL_NORMAL
+    second, _ = register("bala")
+    assert first.get("/api/auth/me/").json()["email_verification"]["expires_in"] > 0
+    path = "/api/auth/email/verify/"
+    assert second.post(path, {"code": "123456"}, format="json").status_code == 400
+    assert first.post(path, {"code": "123456"}, format="json").status_code == 200
+    assert first.post(path, {"code": "123456"}, format="json").status_code == 400
+
+
+@pytest.mark.django_db
+def test_reset_resend_has_generic_response(settings):
+    client, _ = register()
+    verify_email(client)
+    settings.OTP_RESEND_SECONDS = 30
+    anon = APIClient()
+    for address in [EMAIL, "ghost@example.com"]:
+        replies = [anon.post("/api/auth/password/reset/request/", {"email": address}, format="json") for _ in range(2)]
+        assert all(r.status_code == 200 for r in replies)
+        assert replies[0].json() == replies[1].json()
+    assert len(django_mail.outbox) == 1

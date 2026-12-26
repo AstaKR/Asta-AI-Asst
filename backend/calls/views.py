@@ -3,6 +3,7 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import IntegrityError, connection, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -30,6 +31,8 @@ log = logging.getLogger(__name__)
 
 
 class HealthView(APIView):
+    authentication_classes = []
+    throttle_classes = []
     permission_classes = [AllowAny]
 
     def get(self, request):
@@ -39,15 +42,22 @@ class HealthView(APIView):
             db_ok = True
         except Exception:
             db_ok = False
+        try:
+            cache.set("ops:probe", 1, timeout=30)
+            cache_ok = cache.get("ops:probe") == 1
+        except Exception:
+            cache_ok = False
+        ready = db_ok and cache_ok
         return Response(
             {
-                "status": "ok" if db_ok else "degraded",
+                "status": "ok" if ready else "degraded",
                 "database": db_ok,
+                "cache": cache_ok,
                 "livekit_configured": bool(settings.LIVEKIT_API_KEY and settings.LIVEKIT_API_SECRET),
                 "translation_enabled": settings.TRANSLATION_ENABLED,
                 "video_calls": settings.VIDEO_CALLS_ENABLED,
             },
-            status=status.HTTP_200_OK if db_ok else status.HTTP_503_SERVICE_UNAVAILABLE,
+            status=status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
 
@@ -89,11 +99,15 @@ class RoomListCreateView(APIView):
         return super().get_throttles() if self.request.method == "POST" else []
 
     def get(self, request):
+        try:
+            limit = max(1, min(20, int(request.query_params.get("limit", 20))))
+        except ValueError:
+            limit = 20
         rooms = (
             CallRoom.objects.filter(participants__user=request.user)
-            .select_related("usage")
+            .select_related("usage", "phone_call", "direct_call__callee__language_preference")
             .prefetch_related("participants")
-            .distinct()[:20]
+            .distinct()[:limit]
         )
         return Response(RoomSerializer(rooms, many=True, context={"request": request}).data)
 

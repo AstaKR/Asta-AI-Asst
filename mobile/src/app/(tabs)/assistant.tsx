@@ -21,13 +21,18 @@ export default function AssistantScreen() {
   const { user } = useAuth();
   const robot = useRobot();
   const [config, setConfig] = useState<AssistantConfig | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState("");
   const [focused, setFocused] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    assistantApi.config().then(setConfig).catch(() => setError("Could not reach the server."));
-  }, []);
+    let active = true;
+    assistantApi.config()
+      .then((data) => { if (active) setConfig(data); })
+      .catch(() => { if (active) setError("Could not reach the server."); });
+    return () => { active = false; };
+  }, [attempt]);
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
@@ -41,6 +46,7 @@ export default function AssistantScreen() {
   const quiet = !robot.heard && !robot.said && !robot.error;
 
   function send(text: string) {
+    if (off || busy || !text.trim()) return;
     setDraft("");
     robot.ask(text);
   }
@@ -48,25 +54,37 @@ export default function AssistantScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.canvas }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 14, flexGrow: 1 }}>
-        {off ? <Banner tone="warn">The assistant is not configured on the server yet (an Anthropic or Groq API key).</Banner> : null}
+        {off ? <Banner tone="warn">The assistant is not configured on the server yet (a Groq or Anthropic API key).</Banner> : null}
         {error ? <Banner tone="danger">{error}</Banner> : null}
+        {!config && error ? (
+          <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }} onPress={() => { setError(""); setAttempt((v) => v + 1); }}>
+            <Text style={{ color: colors.brand, fontFamily: fonts.sansBold }}>Retry connection</Text>
+          </Pressable>
+        ) : null}
         <Pressable onPress={robot.tapMic} disabled={off || busy} accessibilityRole="button" accessibilityLabel={`Robot helper. ${MOOD_TEXT[robot.mood]}`}>
           {/* Unmounted when another tab is open, so only one 3D scene runs at a time. */}
           <View style={{ height: 280 }}>{focused ? <Scene3D state={{ kind: "robot", state: robot.mood }} fallback={<FlatRobot size={160} />} style={{ flex: 1 }} /> : null}</View>
-          <View style={{ alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 8, minHeight: 50, paddingHorizontal: 20, borderRadius: 999, borderWidth: 2.5, borderColor: colors.ink, backgroundColor: listening ? colors.chilli : colors.saffron, opacity: off ? 0.5 : 1 }}>
-            <Icon name={listening ? "stop" : "mic"} size={20} color={listening ? "#fff" : colors.ink} />
-            <Text style={{ fontFamily: fonts.sansBold, fontSize: 16, color: listening ? "#fff" : colors.ink }}>{MOOD_TEXT[robot.mood]}</Text>
+          <View style={{ alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52, paddingHorizontal: 22, borderRadius: 999, backgroundColor: listening ? colors.danger : colors.brand, opacity: off ? 0.5 : 1 }}>
+            <Icon name={listening ? "stop" : "mic"} size={20} color="#fff" />
+            <Text style={{ fontFamily: fonts.sansBold, fontSize: 16, color: "#fff" }}>{MOOD_TEXT[robot.mood]}</Text>
           </View>
         </Pressable>
+        {listening ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Discard what I said" onPress={robot.discard} style={{ minHeight: 44, alignSelf: "center", justifyContent: "center", paddingHorizontal: 16 }}>
+            <Text style={{ color: colors.brand, fontFamily: fonts.sansBold }}>Cancel</Text>
+          </Pressable>
+        ) : null}
 
         {quiet ? (
-          <View style={{ gap: 8 }}>
-            <Muted>Try saying:</Muted>
+          <View>
+            <Muted>Try saying, or tap one to edit it:</Muted>
             {(EXAMPLES[(user?.preferences.spoken_language ?? "en").slice(0, 2)] ?? EXAMPLES.en).map((s) => (
-              <Text key={s} style={{ fontSize: 15, lineHeight: 22, color: colors.ink, fontFamily: fonts.sans }}>
-                {s}
-              </Text>
+              <Pressable key={s} accessibilityRole="button" disabled={off} onPress={() => setDraft(s)} style={{ flexDirection: "row", gap: 14, alignItems: "center", minHeight: 50, borderBottomWidth: 1, borderColor: colors.line }}>
+                <Text style={{ flex: 1, fontSize: 15, lineHeight: 22, color: colors.ink, fontFamily: fonts.sans }}>{s}</Text>
+                <Icon name="arrow-forward-outline" size={18} color={colors.brand} />
+              </Pressable>
             ))}
+            <Muted style={{ marginTop: 12, fontSize: 12 }}>Your voice is sent for transcription, and your request to the AI service.</Muted>
           </View>
         ) : (
           <View style={[styles.card, { padding: 14 }]}>

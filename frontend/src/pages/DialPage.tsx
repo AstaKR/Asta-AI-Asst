@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError, api, contactsApi, directApi, phoneApi, type LanguageSelection } from "../api";
@@ -9,7 +9,8 @@ import { ImportContacts } from "../components/dial/ImportContacts";
 import { Keypad } from "../components/dial/Keypad";
 import { LanguageKnob } from "../components/dial/LanguageKnob";
 import { ArrowIcon, CameraIcon, ClockIcon, KeypadIcon, PencilIcon, PhoneIcon, SearchIcon, StarIcon, SwapIcon, UserPlusIcon, UsersIcon } from "../components/Icons";
-import { ErrorBanner, Layout, PageHeader } from "../components/Layout";
+import "./dial.css";
+import { ErrorBanner, Layout } from "../components/Layout";
 import { setSound, soundOn } from "../lib/dtmf";
 import { NATIVE_NAMES } from "../lib/languages";
 import { avatarColor, initialOf, matchContacts } from "../lib/smartDial";
@@ -36,7 +37,7 @@ const STATUS: Record<DirectCall["status"], string> = {
 
 function Avatar({ name, seed, size = "h-11 w-11 text-lg" }: { name: string; seed: string; size?: string }) {
   return (
-    <span className={`grid shrink-0 place-items-center rounded-full border-2 border-edge font-extrabold text-[#1c1712] ${avatarColor(seed)} ${size}`} style={{ fontFamily: "var(--font-display)" }} aria-hidden="true">
+    <span className={`grid shrink-0 place-items-center rounded-full font-bold text-[#1c1712] ${avatarColor(seed)} ${size}`} style={{ fontFamily: "var(--font-display)" }} aria-hidden="true">
       {initialOf(name)}
     </span>
   );
@@ -45,7 +46,7 @@ function Avatar({ name, seed, size = "h-11 w-11 text-lg" }: { name: string; seed
 /** "தமிழ் → हिन्दी": what you speak, then what you hear. */
 function Route({ spoken, listen }: { spoken: string; listen: string }) {
   return (
-    <span className="sticker !bg-surface !py-0 text-[0.9rem] !text-ink">
+    <span className="dial-route inline-flex items-center gap-1 text-sm text-muted">
       <span className={scriptFont(spoken)}>{NATIVE_NAMES[spoken] ?? spoken}</span>
       {spoken !== listen && (
         <>
@@ -65,9 +66,7 @@ function RoundButton({ label, onClick, disabled, children, primary }: { label: s
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
-        className={`grid place-items-center rounded-full border-[2.5px] border-edge shadow-[3px_3px_0_var(--color-shadow)] transition duration-100 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:opacity-45 ${
-          primary ? "h-[4.6rem] w-[4.6rem] bg-saffron text-[#1c1712]" : "h-14 w-14 bg-surface text-ink"
-        } ${primary && !disabled ? "animate-pulse-ring" : ""}`}
+        className={primary ? "dial-action dial-call" : "dial-action"}
       >
         {children}
       </button>
@@ -82,6 +81,13 @@ export function DialPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab: Tab = (TABS.find((t) => t.key === params.get("tab"))?.key ?? "keypad") as Tab;
+  const [wide, setWide] = useState(() => matchMedia("(min-width:901px)").matches);
+  useEffect(() => {
+    const media = matchMedia("(min-width:901px)");
+    const update = () => setWide(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const prefs = user?.preferences;
 
   const [to, setTo] = useState("");
@@ -98,13 +104,14 @@ export function DialPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sound, setSoundOn] = useState(soundOn);
-  const [typing, setTyping] = useState(false);
+  const numberInput = useRef<HTMLInputElement>(null);
+  const [contactsFailed, setContactsFailed] = useState(false);
   const [line, setLine] = useState<Line>("app");
   const [callerLanguage, setCallerLanguage] = useState("");
   const [phoneConfig, setPhoneConfig] = useState<PhoneConfig | null>(null);
   const [phoneHistory, setPhoneHistory] = useState<PhoneCall[]>([]);
 
-  const loadContacts = useCallback(() => contactsApi.list().then(setContacts).catch(() => undefined), []);
+  const loadContacts = useCallback(() => contactsApi.list().then(list => { setContacts(list); setContactsFailed(false); }).catch(() => setContactsFailed(true)), []);
   useEffect(() => {
     void loadContacts();
     directApi.list().then(setHistory).catch(() => undefined);
@@ -119,6 +126,7 @@ export function DialPage() {
   function edit(value: string) {
     setTo(value.slice(0, 40));
     if (picked && value !== picked.target) setPicked(null);
+    setError("");
   }
 
   function pick(c: Contact) {
@@ -127,7 +135,8 @@ export function DialPage() {
     setTo(c.target);
     setSel({ spoken_language: c.spoken_language, listen_language: c.listen_language, voice: c.voice });
     setError("");
-    goTab("keypad");
+    if (!wide) goTab("keypad");
+    requestAnimationFrame(() => numberInput.current?.scrollIntoView({ block: "nearest" }));
   }
 
   async function place(target: string, langs: LanguageSelection, video: boolean, remember = false) {
@@ -160,7 +169,12 @@ export function DialPage() {
 
   const phoneReady = phoneConfig?.dial_enabled ?? false;
   const phoneDigits = to.replace(/\D/g, "").length;
-  const callTyped = (video: boolean) => (line === "phone" ? void placePhone() : void place(to, sel, video, !picked));
+  const canCall = !busy && (line === "app" ? Boolean(to.trim()) : phoneReady && phoneDigits >= 10);
+  function callTyped(video: boolean) {
+    if (!canCall) return;
+    if (line === "phone") void placePhone();
+    else void place(to, sel, video, !picked);
+  }
   const callContact = (c: Contact, video: boolean) => void place(c.target, { spoken_language: c.spoken_language, listen_language: c.listen_language, voice: c.voice }, video);
 
   async function rememberFor(c: Contact) {
@@ -176,6 +190,10 @@ export function DialPage() {
   const changed = picked && (sel.spoken_language !== picked.spoken_language || sel.listen_language !== picked.listen_language || (sel.voice ?? "") !== picked.voice);
   const canSave = to.trim() && !picked && !known.has(to.trim().toLowerCase().replace(/^@/, ""));
 
+  useEffect(() => {
+    if (form && tab === "contacts") document.querySelector<HTMLInputElement>(".dial-directory form input")?.focus();
+  }, [form, tab]);
+
   function openNew(draft?: ContactDraft) {
     setForm({ draft });
     goTab("contacts");
@@ -183,8 +201,8 @@ export function DialPage() {
 
   /* ---------------- keypad ---------------- */
   const keypad = (
-    <div className="card mx-auto w-full max-w-[24rem] space-y-5 p-5">
-      <div className="grid grid-cols-2 gap-1 rounded-full border-2 border-edge bg-subtle p-1" role="tablist" aria-label="Who are you calling">
+    <div className="dial-pad">
+      <div className="dial-lines" role="tablist" aria-label="Who are you calling">
         {(["app", "phone"] as Line[]).map((l) => (
           <button
             key={l}
@@ -192,61 +210,44 @@ export function DialPage() {
             role="tab"
             aria-selected={line === l}
             onClick={() => {
+              if (l === line) return;
+              setTo("");
               setLine(l);
               setPicked(null);
               setError("");
             }}
-            className={`rounded-full px-2 py-1.5 text-sm font-bold transition ${line === l ? "border-2 border-edge bg-surface" : "text-muted hover:text-ink"}`}
           >
-            {l === "app" ? "On Asta Talk (free)" : "Normal phone"}
+            {l === "app" ? "Asta Talk · Free" : "Phone line"}
           </button>
         ))}
       </div>
       {line === "phone" && phoneConfig && !phoneReady && (
         <p role="status" className="rounded-2xl border-2 border-warn bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">
-          Calling normal phone numbers is not set up yet: it needs a paid phone line on the server. Use “On Asta Talk” to call people who have the app, free.
+          Phone calling is unavailable. Switch to Asta Talk to call another app user.
         </p>
       )}
-      <div className="rounded-3xl border-[2.5px] border-edge bg-butter p-3.5 text-[#1c1712] shadow-[4px_4px_0_var(--color-shadow)]">
-        <div className="flex items-center justify-between text-[0.7rem] font-extrabold tracking-[0.16em] uppercase">
-          <span>{picked ? "Calling" : line === "phone" ? "Phone number" : "Dialling"}</span>
-          <span className="flex gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                setSound(!sound);
-                setSoundOn(!sound);
-              }}
-              aria-pressed={sound}
-              className="rounded-full border-2 border-edge px-2 py-0.5 hover:bg-[#1c1712]/10"
-              title="Key sounds"
-            >
-              {sound ? "Sound on" : "Sound off"}
-            </button>
-            <button type="button" hidden={line === "phone"} onClick={() => setTyping(!typing)} aria-pressed={typing} className="rounded-full border-2 border-edge px-2 py-0.5 hover:bg-[#1c1712]/10" title="Use the on-screen keyboard to type a username">
-              {typing ? "Keypad only" : "Type a name"}
-            </button>
-          </span>
-        </div>
+      <div className="dial-display">
         {picked && (
           <div className="wm-pop mt-2 flex items-center gap-2.5">
             <Avatar name={picked.name} seed={picked.username} size="h-9 w-9 text-base" />
             <span className="min-w-0 flex-1 truncate font-bold">{picked.name}</span>
-            <Route spoken={picked.spoken_language} listen={picked.listen_language} />
+            <Route spoken={sel.spoken_language} listen={sel.listen_language} />
           </div>
         )}
         <input
+          ref={numberInput}
           value={to}
           onChange={(e) => edit(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && callTyped(false)}
-          inputMode={line === "phone" ? "tel" : typing ? "text" : "none"}
+          inputMode={line === "phone" ? "tel" : "text"}
+          autoCapitalize="none"
           autoComplete="off"
           spellCheck={false}
           aria-label={line === "phone" ? "Phone number" : "Username or mobile number"}
-          placeholder={line === "phone" ? "+91 98765 43210" : "name or number"}
-          className="mt-1 w-full bg-transparent text-center font-mono text-[2rem] leading-tight tracking-wide text-[#1c1712] outline-none placeholder:font-hand placeholder:text-[1.35rem] placeholder:tracking-normal placeholder:text-[#1c1712]/55"
+          placeholder={line === "phone" ? "+91 98765 43210" : "Username or number"}
+          className="mt-1 w-full bg-transparent text-center font-semibold text-2xl leading-relaxed text-ink placeholder:text-lg placeholder:font-medium placeholder:text-muted"
         />
-        <div className="flex min-h-[2.4rem] flex-wrap justify-center gap-1.5" aria-live="polite">
+        <div className="dial-matches flex flex-wrap justify-center gap-1.5 empty:hidden" aria-live="polite">
           {suggestions.map((c) => (
             <button key={c.id} type="button" onClick={() => pick(c)} className="wm-pop inline-flex items-center gap-1.5 rounded-full border-2 border-edge bg-surface py-0.5 pr-2.5 pl-0.5 text-sm font-bold text-ink hover:-translate-y-0.5">
               <Avatar name={c.name} seed={c.username} size="h-6 w-6 text-xs" />
@@ -258,7 +259,7 @@ export function DialPage() {
 
       <Keypad onKey={(k) => edit(to + k)} onBackspace={() => edit(to.slice(0, -1))} onClear={() => edit("")} />
 
-      <div className="rounded-2xl border-2 border-dashed border-edge/50 px-2 pt-3 pb-2">
+      <div className="dial-languages">
         <div className="flex items-start justify-center gap-1">
           <LanguageKnob label="I speak" value={sel.spoken_language} onChange={(c) => setSel({ ...sel, spoken_language: c })} />
           {line === "app" && (
@@ -266,7 +267,7 @@ export function DialPage() {
               <button
                 type="button"
                 onClick={() => setSel({ ...sel, spoken_language: sel.listen_language, listen_language: sel.spoken_language })}
-                className="btn-ghost mt-8 !min-h-9 h-9 w-9 shrink-0 !p-0"
+                className="btn-ghost mt-4 h-11 w-11 shrink-0 !p-0"
                 aria-label="Swap what I speak and hear"
                 title="Swap"
               >
@@ -311,7 +312,7 @@ export function DialPage() {
         ) : (
           <span className="w-14" />
         )}
-        <RoundButton label={busy ? "Calling…" : "Call"} onClick={() => callTyped(false)} disabled={busy || (line === "app" ? !to.trim() : !phoneReady || phoneDigits < 10)} primary>
+        <RoundButton label={busy ? "Calling…" : "Call"} onClick={() => callTyped(false)} disabled={!canCall} primary>
           <PhoneIcon width={30} height={30} />
         </RoundButton>
         {line === "app" ? (
@@ -322,6 +323,9 @@ export function DialPage() {
           <span className="w-14" />
         )}
       </div>
+      <button className="dial-sound" aria-pressed={sound} onClick={() => { setSound(!sound); setSoundOn(!sound); }}>
+        Key sounds {sound ? "on" : "off"}
+      </button>
       {line === "phone" && phoneConfig && phoneConfig.allowed_prefixes.length > 0 && (
         <p className="text-center text-xs text-muted">Indian numbers only ({phoneConfig.allowed_prefixes.join(", ")}).</p>
       )}
@@ -351,11 +355,11 @@ export function DialPage() {
           onSaved={(c) => {
             setForm(null);
             void loadContacts();
-            if (picked?.id === c.id) setPicked(c);
+            if (picked?.id === c.id) { setPicked(c); setTo(c.target); setSel({ spoken_language:c.spoken_language, listen_language:c.listen_language, voice:c.voice }); }
           }}
           onDeleted={(c) => {
             setForm(null);
-            if (picked?.id === c.id) setPicked(null);
+            if (picked?.id === c.id) edit("");
             void loadContacts();
           }}
         />
@@ -371,7 +375,7 @@ export function DialPage() {
         </div>
       )}
 
-      {!form && <ImportContacts onDone={() => void loadContacts()} />}
+      {!form && <details className="dial-import"><summary>Import contacts</summary><ImportContacts onDone={() => void loadContacts()} /></details>}
 
       {!query.trim() && favorites.length > 0 && !form && (
         <section aria-label="Favourites">
@@ -389,24 +393,27 @@ export function DialPage() {
         </section>
       )}
 
-      {contacts.length === 0 && !form && (
+      {contactsFailed && <div role="alert">Couldn’t load contacts. <button className="text-brand font-bold" onClick={() => void loadContacts()}>Retry</button></div>}
+      {!form && !contactsFailed && query.trim() && !groups.length && <p className="text-muted" role="status">No matches. Try a name, username or number.</p>}
+      {!contactsFailed && contacts.length === 0 && !query.trim() && !form && (
         <div className="py-10 text-center">
-          <p className="page-title text-[1.7rem]">Your phonebook is empty.</p>
-          <p className="wm-hand mt-2 text-[1.2rem] text-muted">Save people you talk to often, with the languages you use together.</p>
+          <div className="dial-friends" aria-hidden="true"><UsersIcon width={44} height={44}/></div>
+          <p className="mt-4 text-xl font-bold">Who do you call often?</p>
+          <p className="mx-auto mt-2 max-w-xs text-sm text-muted">Save a contact and their language preferences for one-tap calls.</p>
         </div>
       )}
 
-      {groups.map(([letter, list]) => (
+      {!form && groups.map(([letter, list]) => (
         <section key={letter} id={`letter-${letter}`} aria-label={`Contacts ${letter}`} className="scroll-mt-20">
           <h3 className="mb-2 flex items-center gap-3 text-sm font-extrabold">
-            <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-edge bg-butter text-[#1c1712]" style={{ fontFamily: "var(--font-display)" }}>
+            <span className="text-muted" style={{ fontFamily: "var(--font-display)" }}>
               {letter}
             </span>
             <span className="h-px flex-1 bg-line" />
           </h3>
-          <ul className="space-y-3">
+          <ul className="divide-y divide-line">
             {list.map((c) => (
-              <li key={c.id} className="card flex flex-wrap items-center gap-x-4 gap-y-2 !rounded-2xl p-3 !shadow-[3px_3px_0_var(--color-shadow)]">
+              <li key={c.id} className="dial-row">
                 <button onClick={() => pick(c)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Open ${c.name} in the keypad`}>
                   <Avatar name={c.name} seed={c.username} />
                   <span className="min-w-0 flex-1">
@@ -435,7 +442,7 @@ export function DialPage() {
         </section>
       ))}
 
-      {contacts.length >= 12 && groups.length > 1 && (
+      {!form && contacts.length >= 12 && groups.length > 1 && (
         <nav className="fixed top-1/2 right-1 z-20 hidden -translate-y-1/2 flex-col text-[0.65rem] font-extrabold sm:flex" aria-label="Jump to letter">
           {groups.map(([letter]) => (
             <a key={letter} href={`#letter-${letter}`} className="px-1.5 py-px text-muted hover:text-ink">
@@ -461,7 +468,7 @@ export function DialPage() {
           const missed = c.status === "missed" && c.direction === "incoming";
           const saved = contacts.find((x) => x.username.toLowerCase() === c.other_username.toLowerCase());
           return (
-            <li key={c.id} className="card flex items-center gap-3 !rounded-2xl p-3 !shadow-[3px_3px_0_var(--color-shadow)]">
+            <li key={c.id} className="dial-row">
               <Avatar name={c.other_name} seed={c.other_username} />
               <div className="min-w-0 flex-1">
                 <p className={`truncate font-bold ${missed ? "text-danger" : ""}`}>
@@ -480,11 +487,11 @@ export function DialPage() {
               <button
                 className="btn-primary !min-h-10 h-10 w-10 !p-0"
                 disabled={busy}
-                aria-label={`Call ${c.other_name} back`}
+                aria-label={`${c.video ? "Video call" : "Call"} ${c.other_name} back`}
                 title="Call back"
                 onClick={() => (saved ? callContact(saved, c.video) : void place(c.other_username, sel, c.video))}
               >
-                <PhoneIcon width={18} height={18} />
+                {c.video ? <CameraIcon width={18} height={18} /> : <PhoneIcon width={18} height={18} />}
               </button>
             </li>
           );
@@ -495,7 +502,7 @@ export function DialPage() {
           <p className="eyebrow mb-2">Phone calls</p>
           <ul className="space-y-3">
             {phoneHistory.slice(0, 15).map((c) => (
-              <li key={c.id} className="card flex items-center gap-3 !rounded-2xl p-3 !shadow-[3px_3px_0_var(--color-shadow)]">
+              <li key={c.id} className="dial-row">
                 <div className="min-w-0 flex-1">
                   <p className={`truncate font-bold ${c.status === "missed" ? "text-danger" : ""}`}>
                     <span aria-hidden="true">{c.direction === "inbound" ? "↙" : "↗"}</span> {c.remote_number || "Unknown number"}
@@ -526,41 +533,34 @@ export function DialPage() {
     );
 
   return (
-    <Layout>
-      <PageHeader
-        eyebrow="Calls"
-        title="Dial"
-        description="Call anyone on Asta Talk by name, username or mobile number, free, and you each hear the other in your own language. Or switch to Normal phone to ring any Indian mobile or landline when a phone line is connected."
-        actions={
-          <Link to="/how-it-works" className="sticker hover:-translate-y-0.5 transition">
-            How it works <ArrowIcon width={14} height={14} aria-hidden="true" />
-          </Link>
-        }
-      />
-      {error && (
-        <div className="mb-4">
-          <ErrorBanner message={error} onDismiss={() => setError("")} />
+    <Layout wide>
+      <div className="dial-workspace" data-tab={tab}>
+        <header>
+          <h1 className="page-title">Dial & contacts</h1>
+          <Link to="/how-it-works" className="flex items-center gap-2 text-sm font-semibold text-brand">How it works <ArrowIcon width={16} /></Link>
+        </header>
+        {error && (
+          <div className="dial-error">
+            <ErrorBanner message={error} onDismiss={() => setError("")} />
+          </div>
+        )}
+        <div className="dial-tabs" role="tablist" aria-label="Dial and contacts">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              role="tab"
+              data-page={t.key}
+              aria-selected={(wide && tab === "keypad" ? "contacts" : tab) === t.key}
+              onClick={() => goTab(t.key)}
+            >
+              <t.icon width={20} height={20} />
+              {t.label}
+            </button>
+          ))}
         </div>
-      )}
-      <div className="mb-6 grid grid-cols-3 gap-2.5" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            aria-selected={tab === t.key}
-            onClick={() => goTab(t.key)}
-            className={`flex min-h-[3.4rem] flex-col items-center justify-center gap-0.5 rounded-2xl border-[2.5px] border-edge px-2 text-[0.85rem] font-bold transition duration-200 sm:flex-row sm:gap-2 sm:text-[0.95rem] ${
-              tab === t.key ? "-rotate-1 bg-saffron text-[#1c1712] shadow-[4px_4px_0_var(--color-shadow)]" : "bg-surface hover:-translate-y-0.5"
-            }`}
-          >
-            <t.icon width={20} height={20} />
-            {t.label}
-          </button>
-        ))}
+        {keypad}
+        <div className="dial-directory">{tab === "recent" ? recentTab : contactsTab}</div>
       </div>
-      {tab === "keypad" && keypad}
-      {tab === "contacts" && contactsTab}
-      {tab === "recent" && recentTab}
     </Layout>
   );
 }

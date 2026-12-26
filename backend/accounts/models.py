@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class LanguagePreference(models.Model):
@@ -23,14 +24,33 @@ class LanguagePreference(models.Model):
 
 
 class PhoneNumber(models.Model):
-    """A mobile number (E.164) that routes phone calls to a user. Saved by the user in Settings (not proven by SMS; first claim wins) or by an administrator in Django admin."""
+    """Only numbers verified by SMS may route calls. Legacy claims remain private hints."""
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="phone")
-    number = models.CharField(max_length=16, unique=True)
-    verified_at = models.DateTimeField()
+    number = models.CharField(max_length=16)
+    claimed_at = models.DateTimeField(default=timezone.now)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["number"], condition=models.Q(verified_at__isnull=False), name="unique_verified_phone"),
+        ]
+
+    @classmethod
+    def verified(cls):
+        return cls.objects.filter(verified_at__isnull=False)
 
     def __str__(self) -> str:
         return self.number
+
+
+class PhoneChallenge(models.Model):
+    """One current provider challenge per account. The provider holds the code."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    number = models.CharField(max_length=16)
+    sid = models.CharField(max_length=34)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
 
 
 class VerifiedEmail(models.Model):
@@ -47,6 +67,7 @@ class VerifiedEmail(models.Model):
 class OTPChallenge(models.Model):
     """One emailed code ("verify:<email>" or "reset:<email>"). Only an HMAC of the code is stored."""
 
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)
     target = models.CharField(max_length=300, db_index=True)
     code_hash = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -14,7 +14,10 @@ export interface User {
   id: number;
   username: string;
   phone_number: string | null;
+  unverified_phone?: string | null;
+  phone_verification_enabled?: boolean;
   email: string | null;
+  email_verification?: { email: string; sent_to: string; expires_in: number; resend_in: number } | null;
   email_verified: boolean;
   preferences: Preferences;
 }

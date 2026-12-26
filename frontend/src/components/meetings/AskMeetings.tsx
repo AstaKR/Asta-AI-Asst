@@ -29,8 +29,8 @@ export function AskMeetings() {
   }
 
   return (
-    <section className="card glow-border mt-6 p-5" aria-label="Ask your meetings">
-      <p className="eyebrow">Recall</p>
+    <section className="border-b border-line py-5" aria-label="Ask your meetings">
+      <p className="eyebrow">Ask across all meetings</p>
       <form
         className="mt-2 flex gap-2"
         onSubmit={(e) => {
@@ -39,7 +39,7 @@ export function AskMeetings() {
         }}
       >
         <input
-          className="field flex-1"
+          className="field min-w-0 flex-1"
           value={question}
           maxLength={500}
           placeholder="Ask your meetings anything…"
@@ -76,7 +76,7 @@ export function AskMeetings() {
                 <li key={i}>
                   <Link
                     className="chip bg-subtle text-brand hover:underline"
-                    to={`/meetings/${s.meeting_id}${s.start_ms != null ? `?t=${Math.floor(s.start_ms / 1000)}` : ""}`}
+                    to={`/meetings/${s.meeting_id}${s.start_ms != null ? `?t=${s.start_ms / 1000}` : ""}`}
                   >
                     {s.title} · {new Date(s.recorded_at).toLocaleDateString()}
                     {s.start_ms != null ? ` · ${formatClock(s.start_ms)}` : ""}

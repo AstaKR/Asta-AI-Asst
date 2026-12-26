@@ -31,12 +31,12 @@ export function LivePipeline({ states, metrics }: { states: (string | undefined)
                 paddingVertical: 8,
                 paddingHorizontal: 2,
                 borderRadius: 12,
-                borderWidth: 2,
-                borderColor: on || done ? colors.ink : colors.line,
-                backgroundColor: on ? colors.saffron : done ? "#fbe2a0" : "transparent",
+                borderWidth: 1,
+                borderColor: on || done ? colors.brand : colors.line,
+                backgroundColor: on ? colors.brand : done ? colors.brandSoft : "transparent",
               }}
             >
-              <Text style={{ textAlign: "center", fontSize: 11, lineHeight: 14, fontFamily: fonts.sansBold, color: on || done ? colors.ink : colors.muted }}>{s.label}</Text>
+              <Text style={{ textAlign: "center", fontSize: 11, lineHeight: 14, fontFamily: fonts.sansBold, color: on ? "#fff" : done ? colors.brand : colors.muted }}>{s.label}</Text>
             </View>
           );
         })}

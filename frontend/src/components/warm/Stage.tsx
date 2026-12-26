@@ -78,12 +78,17 @@ function Person({ who, text, caret, waiting, pop, active, role }: { who: Who; te
 /** The hero artwork: two people talking in different languages while the words travel between them. */
 export function Stage() {
   const reduced = useReducedMotion();
+  const [paused, setPaused] = useState(false);
   const [idx, setIdx] = useState(0);
   const [phase, setPhase] = useState<Phase>(reduced ? "landed" : "idle");
   const [typed, setTyped] = useState(0);
   const chip = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (paused) {
+      setPhase("landed");
+      return;
+    }
     if (reduced) {
       setIdx(0);
       setPhase("landed");
@@ -124,7 +129,7 @@ export function Stage() {
     return () => {
       stop = true;
     };
-  }, [reduced]);
+  }, [reduced, paused]);
 
   const line = LINES[idx];
   const show = (who: Who) => {
@@ -143,9 +148,9 @@ export function Stage() {
   const fading = phase === "fading";
 
   return (
-    <div className="relative mx-auto aspect-[5/6.1] w-full max-w-[560px] sm:aspect-[1/1.02]" role="img" aria-label={`Example: Priya says "${LINES[0].english}" in Tamil and Arjun hears it in Hindi.`}>
+    <div className="relative mx-auto aspect-[5/6.1] w-full max-w-[560px] sm:aspect-[1/1.02]" role="group" aria-label="Sample Tamil and Hindi conversation">
       {/* the sun behind them */}
-      <Star className="wm-spin-slow absolute top-[2%] left-[7%] h-[92%] w-[92%] text-butter" />
+      <Star className="absolute top-[2%] left-[7%] h-[92%] w-[92%] text-butter" />
       <div className="wm-dots absolute right-[-2%] bottom-[10%] h-[24%] w-[30%] opacity-70" aria-hidden="true" />
 
       {/* the dotted route of the words */}
@@ -168,18 +173,18 @@ export function Stage() {
         <GlobeIcon width={24} height={24} />
       </div>
 
-      {/* live sticker */}
-      <div className="wm-wobble absolute top-[1%] right-[2%] z-30 grid h-[4.6rem] w-[4.6rem] place-items-center rounded-full border-[2.5px] border-chai bg-chilli text-center text-jasmine shadow-[3px_3px_0_var(--color-chai)] sm:h-[5.4rem] sm:w-[5.4rem]" aria-hidden="true">
-        <span className="wm-hand text-[0.95rem] leading-[1.05] font-bold sm:text-[1.1rem]">
-          live,
-          <br />
-          not a<br />
-          recording
-        </span>
-      </div>
+      {!reduced && (
+        <button type="button" className="absolute top-0 right-0 z-30 min-h-11 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-neel shadow-sm"
+          onClick={() => {
+            chip.current?.getAnimations().forEach((animation) => animation.cancel());
+            setPaused(!paused);
+          }}>
+          {paused ? "Replay" : "Pause"}
+        </button>
+      )}
 
       {/* subtitles */}
-      <div className="wm-card absolute inset-x-[3%] bottom-0 z-20 flex items-center gap-3 rounded-2xl !shadow-[4px_4px_0_var(--color-chai)] bg-jasmine px-4 py-2.5">
+      <div className="wm-card absolute inset-x-[3%] bottom-0 z-20 flex items-center gap-3 rounded-2xl shadow-sm bg-jasmine px-4 py-2.5">
         <span className="wm-sticker !bg-butter !px-2.5 !py-0.5 !text-[0.72rem] !shadow-none">English subtitles</span>
         <p className={`min-w-0 flex-1 text-[0.98rem] italic sm:text-[1.05rem] ${phase === "landed" ? "wm-pop" : "opacity-50"}`} style={{ fontFamily: "var(--font-display)" }}>
           {phase === "landed" ? line.english : "…"}

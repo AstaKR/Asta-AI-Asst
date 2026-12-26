@@ -120,13 +120,16 @@ GIT_SSH_COMMAND="ssh -i ~/.ssh/asta_deploy" git pull
 dcomp up -d --build
 ```
 
+Check that `git pull` really brought the new commit (`git log -1 --oneline`) before building. The server follows `main`, so
+work on another branch reaches it only after a merge. Read [PHONE_VERIFICATION.md](PHONE_VERIFICATION.md) before the first
+update that contains SMS verification: old numbers stop receiving calls until their owners verify them.
+
 After editing `.env`, use `dcomp up -d --force-recreate worker backend`. A plain `up -d` does not restart a service whose compose file did not change.
 
 ## 8. Backups and safety
 
 - Take an EBS snapshot (EC2 → Volumes → Create snapshot) before each update, or schedule them with Data Lifecycle Manager.
-- Database copy: `bash deploy/backup.sh` saves a compressed dump in `~/backups` and keeps the last 14. Run it nightly: `crontab -e`, then add `30 2 * * * cd ~/ai-call-translator && bash deploy/backup.sh >> ~/backup.log 2>&1`. Copy `~/backups` off the server now and then (a snapshot of the volume also counts). Never delete the `pgdata` volume.
-- Restore a dump: `gunzip -c ~/backups/asta-DATE.sql.gz | dcomp exec -T db psql -U translator translator`.
+- Use [paired backups and isolated recovery](../deploy/RECOVERY.md) for PostgreSQL and media. Run `bash deploy/backup.sh` from the project root during a maintenance window. Keep a separate encrypted off-host copy and test restoration to a new database.
 - Uptime: add `*/5 * * * * cd ~/ai-call-translator && bash deploy/uptime-check.sh https://astatalk.live >> ~/uptime.log 2>&1` to the same crontab. It restarts the stack when the health URL stops answering. For an alert by email or phone, also add a free monitor on uptimerobot.com for `https://astatalk.live/api/health/`.
 - Stop all AI spending at once: set `TRANSLATION_ENABLED=false` in `.env`, then `dcomp up -d --force-recreate worker backend`.
 - To stop billing, terminate the instance, release the Elastic IP and delete snapshots you no longer need.

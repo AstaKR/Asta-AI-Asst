@@ -10,7 +10,12 @@
 	handle /api/* {
 		reverse_proxy backend:8000
 	}
-	handle /admin/* {
+	# React staff pages must also work on direct navigation and refresh.
+	@djangoAdmin {
+		path /admin/*
+		not path /admin/users /admin/plans /admin/keys
+	}
+	handle @djangoAdmin {
 		reverse_proxy backend:8000
 	}
 	handle_path /static/* {
