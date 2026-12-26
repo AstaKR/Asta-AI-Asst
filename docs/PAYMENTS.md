@@ -18,6 +18,7 @@ With a test key, a live server shows the buy buttons to administrators only: Raz
 
 ## How it behaves
 
+- The paid plans are always shown under Plans & upgrade. While they cannot be bought the buttons are off and a note says why (missing keys, or a plan given by an administrator).
 - The plan changes only after Razorpay itself says the link was paid in full, in rupees. This comes from the signed webhook, or from the server asking Razorpay when the user returns. Both together still count once.
 - Without a webhook it works for people who come back to the site or app after paying. The webhook covers those who close the browser.
 - Paying early adds 30 days to the days left. Buying a different plan starts it at once and converts the days left by price (15 days of a ₹499 plan are about 5 days of a ₹1499 plan).

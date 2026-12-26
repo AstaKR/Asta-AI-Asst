@@ -87,6 +87,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/meetings/new" element={guard(<NewMeetingPage />)} />
           <Route path="/meetings/:id" element={guard(<MeetingDetailPage />)} />
           <Route path="/meetings/:id/print" element={guard(<MeetingPrintPage />, false)} />
+          <Route path="/plans" element={<Navigate to="/settings#usage" replace />} />
           <Route path="/paid" element={<PaidPage />} />
           <Route path="/admin" element={admin(<AdminDashboardPage />)} />
           <Route path="/admin/users" element={admin(<AdminUsersPage />)} />
