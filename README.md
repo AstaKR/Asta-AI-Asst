@@ -22,7 +22,7 @@ What differs: [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md).
 
 | Area | State |
 |---|---|
-| Backend API | 359 tests pass |
+| Backend API | 364 tests pass |
 | Translation worker | 86 tests pass (mocked provider) |
 | Web app | 83 tests pass; type check and build clean |
 | Android app | Type check and lint clean; no automated tests |
