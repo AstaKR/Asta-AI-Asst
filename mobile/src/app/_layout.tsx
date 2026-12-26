@@ -5,6 +5,8 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Text, View } from "react-native";
 
+import { useEffect } from "react";
+import { api } from "../api";
 import { AuthProvider } from "../auth";
 import { Button, colors, fonts } from "../components/ui";
 import { RobotProvider } from "../robot/RobotProvider";
@@ -12,6 +14,9 @@ import { RobotGuide } from "../robot/RobotGuide";
 
 /** expo-router shows this when any screen crashes, instead of closing the app. */
 export function ErrorBoundary({ retry }: { error: Error; retry: () => void }) {
+  useEffect(() => {
+    void api.reportCrash().catch(() => {});
+  }, []);
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas, justifyContent: "center", padding: 28 }} accessibilityRole="alert">
       <Text style={{ fontFamily: fonts.display, fontSize: 26, color: colors.ink }}>Something went wrong</Text>

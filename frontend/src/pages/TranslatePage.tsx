@@ -1,23 +1,35 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError, quickApi, type AICapabilities, type QuickResult } from "../api";
 import { scriptFont } from "../components/call/TableArt";
-import { CheckIcon, CopyIcon, GlobeIcon, MicIcon, PauseIcon, PlayIcon, SpeakerIcon, StopIcon, SwapIcon, TrashIcon } from "../components/Icons";
-import { ErrorBanner, Layout, PageHeader } from "../components/Layout";
+import { CheckIcon, CopyIcon, ArrowIcon, ClockIcon, MicIcon, PauseIcon, PlayIcon, SpeakerIcon, StopIcon, SwapIcon, TrashIcon } from "../components/Icons";
+import { ErrorBanner, Layout } from "../components/Layout";
+import type { RobotRequest } from "../lib/robot";
 import { MEETING_LANGUAGES, pickRecorderFormat } from "../lib/meetings";
+
+import { Companion } from "../components/Companion";
+import { TranslationWave } from "../components/TranslationWave";
+import "./translate.css";
+
+const samples: Record<string, string[]> = {
+  en: ["Good morning!", "How are you?", "Where is the station?"],
+  ta: ["காலை வணக்கம்!", "நலமா?", "ரயில் நிலையம் எங்கே?"],
+  hi: ["सुप्रभात!", "आप कैसे हैं?", "स्टेशन कहाँ है?"],
+};
 
 const MAX_CHARS = 1000; // QUICK_MAX_TEXT_CHARS on the server
 const MAX_RECORD_SECONDS = 30; // QUICK_MAX_SPEECH_SECONDS on the server
-type Busy = "" | "translate" | "listen" | "speech";
+type Busy = "" | "opening" | "translate" | "listen" | "speech";
 type Playback = "idle" | "playing" | "paused";
 
 function LanguageSelect({ id, value, onChange, allowDetect }: { id: string; value: string; onChange: (v: string) => void; allowDetect?: boolean }) {
   return (
-    <select id={id} className="field" value={value} onChange={(e) => onChange(e.target.value)}>
-      {allowDetect && <option value="auto">Detect language (speech)</option>}
+    <select id={id} className="phrase-select" value={value} onChange={(e) => onChange(e.target.value)}>
+      {allowDetect && <option value="auto">Auto (voice)</option>}
       {MEETING_LANGUAGES.map((l) => (
         <option key={l.code} value={l.code}>
-          {l.name} · {l.native}
+          {l.code === "en" ? l.name : `${l.name} · ${l.native}`}
         </option>
       ))}
     </select>
@@ -30,7 +42,7 @@ function SwapButton({ onClick, disabled }: { onClick: () => void; disabled: bool
   return (
     <button
       type="button"
-      className="btn-secondary !h-11 !w-11 !p-0"
+      className="phrase-swap"
       onClick={() => {
         setTurns((t) => t + 1);
         onClick();
@@ -46,7 +58,7 @@ function SwapButton({ onClick, disabled }: { onClick: () => void; disabled: bool
 
 function EngineNote({ caps }: { caps: AICapabilities | null }) {
   if (!caps) return null;
-  const notReady = [caps.translate, caps.stt, caps.tts].some((e) => !e.ready);
+  const notReady = [caps.translate, caps.stt, caps.tts].some((e) => !e?.ready);
   return (
     <p className="text-xs text-muted">
       Translated by Sarvam AI.
@@ -57,6 +69,10 @@ function EngineNote({ caps }: { caps: AICapabilities | null }) {
 
 /** Text and voice translation between Tamil, Hindi and English, with spoken output. */
 export function TranslatePage() {
+  const [recent, setRecent] = useState<QuickResult[]>([]);
+  const [showRecent, setShowRecent] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [source, setSource] = useState("en");
   const [target, setTarget] = useState("ta");
   const [text, setText] = useState("");
@@ -70,13 +86,16 @@ export function TranslatePage() {
   const [caps, setCaps] = useState<AICapabilities | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
-  const chunks = useRef<Blob[]>([]);
+  const mounted = useRef(false);
   const stream = useRef<MediaStream | null>(null);
   const canRecord = typeof window !== "undefined" && "MediaRecorder" in window && !!navigator.mediaDevices?.getUserMedia;
 
   useEffect(() => {
+    mounted.current = true;
     quickApi.capabilities().then(setCaps).catch(() => undefined);
     return () => {
+      mounted.current = false;
+      if (recorder.current) recorder.current.onstop = null;
       stream.current?.getTracks().forEach((t) => t.stop());
       audio.current?.pause();
     };
@@ -97,26 +116,79 @@ export function TranslatePage() {
   }
 
   function loadAudio(r: QuickResult) {
+    if (!mounted.current) return;
     audio.current?.pause();
     audio.current = null;
     setPlayback("idle");
-    if (!r.audio) return;
+    if (!r.audio) return setError("Voice unavailable. Try Listen again.");
     const el = new Audio(`data:${r.audio_mime ?? "audio/wav"};base64,${r.audio}`);
     el.onended = () => setPlayback("idle");
     el.onpause = () => setPlayback((p) => (p === "playing" && !el.ended ? "paused" : p));
     audio.current = el;
-    void el.play().then(() => setPlayback("playing"));
+    void playAudio(el);
   }
+
+  async function playAudio(el: HTMLAudioElement) {
+    try {
+      await el.play();
+      if (audio.current === el) setPlayback("playing");
+    } catch {
+      if (audio.current === el) {
+        setPlayback("idle");
+        setError("Audio could not play. Check browser sound permissions and try again.");
+      }
+    }
+  }
+
+  function remember(r: QuickResult) {
+    // Keep text in page memory only, without the potentially large audio.
+    if (!r.translation) return;
+    setRecent(list => [{ ...r, audio: null }, ...list.filter(item =>
+      item.original !== r.original || item.source_language !== r.source_language || item.target_language !== r.target_language
+    )].slice(0, 10));
+  }
+
+  // "Say thank you in Hindi": the robot sends the words here once, and this page says the result.
+  const navigate = useNavigate();
+  const asked = (useLocation().state as { robot?: RobotRequest } | null)?.robot;
+  const done = useRef<RobotRequest | null>(null);
+  useEffect(() => {
+    if (asked?.kind !== "translate" || done.current === asked) return;
+    done.current = asked;
+    navigate(".", { replace: true, state: null }); // a reload must not translate again
+    setText(asked.text);
+    setSource(asked.source);
+    setTarget(asked.target);
+    setBusy("listen");
+    quickApi.text({ text: asked.text, source_language: asked.source, target_language: asked.target, speak: true })
+      .then((r) => { setResult(r); remember(r); loadAudio(r); })
+      .catch((err: unknown) => fail(err, "Translation failed. Please try again."))
+      .finally(() => setBusy(""));
+  }, [asked]);
 
   async function translate(speak = false) {
     const trimmed = text.trim();
     if (!trimmed) return setError("Type or speak something to translate.");
     if (source === "auto") return setError("Choose the language of the typed text.");
     setError("");
+    setShowRecent(false);
+    stopAudio();
+    // Reuse only this page's recent text, never speech audio or another language pair.
+    const previous = !speak && recent.find(item => item.original === trimmed &&
+      item.source_language === source && item.target_language === target);
+    if (previous) {
+      setResult(previous);
+      remember(previous);
+      audio.current = null;
+      return;
+    }
     setBusy(speak ? "listen" : "translate");
     try {
-      const r = await quickApi.text({ text: trimmed, source_language: source, target_language: target, speak });
+      const r = speak && result?.translation
+        ? { ...result, ...await quickApi.speak({ text: result.translation, language: result.target_language }) }
+        : await quickApi.text({ text: trimmed, source_language: source, target_language: target, speak });
       setResult(r);
+      if (!speak || !result) remember(r);
       if (speak) loadAudio(r);
     } catch (err) {
       fail(err, "Translation failed. Please try again.");
@@ -128,8 +200,8 @@ export function TranslatePage() {
   async function listen() {
     if (result?.audio && result.translation && audio.current) {
       audio.current.currentTime = 0;
-      await audio.current.play();
-      return setPlayback("playing");
+      setError("");
+      return playAudio(audio.current);
     }
     await translate(true);
   }
@@ -140,7 +212,7 @@ export function TranslatePage() {
   }
 
   function resume() {
-    void audio.current?.play().then(() => setPlayback("playing"));
+    if (audio.current) void playAudio(audio.current);
   }
 
   function stopAudio() {
@@ -152,24 +224,44 @@ export function TranslatePage() {
 
   async function startRecording() {
     setError("");
+    setShowRecent(false);
     const format = pickRecorderFormat((m) => MediaRecorder.isTypeSupported(m));
     if (!format) return setError("This browser cannot record audio in a supported format.");
+    stopAudio();
+    setBusy("opening");
     try {
       stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch {
       return setError("Microphone access was blocked. Allow the microphone for this site and try again.");
+    } finally {
+      setBusy("");
     }
-    chunks.current = [];
-    const rec = new MediaRecorder(stream.current, { mimeType: format.mime });
-    rec.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
-    rec.onerror = () => setError("Recording failed. Check your microphone.");
-    rec.onstop = () => {
-      stream.current?.getTracks().forEach((t) => t.stop());
+    const sourceStream = stream.current;
+    const release = () => sourceStream.getTracks().forEach(track => track.stop());
+    if (!mounted.current) return release();
+    const chunks: Blob[] = [];
+    let rec: MediaRecorder;
+    try {
+      rec = new MediaRecorder(sourceStream, { mimeType: format.mime });
+      rec.start();
+    } catch {
+      release();
+      return setError("Could not start recording. Check your microphone.");
+    }
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onerror = () => {
+      rec.onstop = null;
+      release();
       setRecording(false);
-      const blob = new Blob(chunks.current, { type: format.mime });
-      if (blob.size) void sendSpeech(blob, `speech.${format.ext}`);
+      setError("Recording failed. Check your microphone.");
     };
-    rec.start();
+    rec.onstop = () => {
+      release();
+      setRecording(false);
+      const blob = new Blob(chunks, { type: format.mime });
+      if (blob.size) void sendSpeech(blob, `speech.${format.ext}`);
+      else setError("No sound was recorded. Try speaking again.");
+    };
     recorder.current = rec;
     setSeconds(0);
     setRecording(true);
@@ -179,6 +271,8 @@ export function TranslatePage() {
     setBusy("speech");
     try {
       const r = await quickApi.speech(blob, name, { source_language: source, target_language: target, speak: false });
+      stopAudio();
+      remember(r);
       setText(r.original);
       setSource(r.source_language);
       setResult(r);
@@ -194,12 +288,16 @@ export function TranslatePage() {
     setSource(target);
     setTarget(source);
     if (result?.translation) setText(result.translation);
-    setResult(null);
-    stopAudio();
+    invalidate();
   }
 
   function clear() {
     setText("");
+    invalidate();
+  }
+
+  function invalidate() {
+    setCopied(false);
     setResult(null);
     setError("");
     stopAudio();
@@ -217,116 +315,115 @@ export function TranslatePage() {
     }
   }
 
+  const locked = Boolean(busy) || recording;
   const sameLanguage = source === target;
   const over = text.length > MAX_CHARS;
 
+  const pending = busy === "speech" || busy === "translate" || (busy === "listen" && !result);
+  const canTranslate = !locked && !!text.trim() && !over && !sameLanguage && source !== "auto";
+  const status = recording ? `Listening · ${seconds}s / ${MAX_RECORD_SECONDS}s` :
+    busy === "opening" ? "Opening microphone…" : pending ? "Translating…" :
+    busy === "listen" ? "Preparing voice…" : playback === "playing" ? "Speaking…" : "";
+  const answer = !recording && !pending && result?.translation;
+  const choose = (from: string, to: string) => {
+    if (from === to && source !== "auto") {
+      swap();
+    } else {
+      invalidate();
+      setSource(from);
+      setTarget(to);
+    }
+  };
+
   return (
     <Layout wide>
-      <PageHeader eyebrow="Tools" title="Translate" description="Type or speak in Tamil, Hindi or English and hear the translation." />
-      <EngineNote caps={caps} />
-      {error && (
-        <div className="mt-4">
-          <ErrorBanner message={error} onDismiss={() => setError("")} />
-        </div>
-      )}
-
-      <div className="mt-4 grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
-        <div>
-          <label className="label" htmlFor="from">
-            From
-          </label>
-          <LanguageSelect id="from" value={source} onChange={setSource} allowDetect />
-        </div>
-        <SwapButton onClick={swap} disabled={source === "auto"} />
-        <div>
-          <label className="label" htmlFor="to">
-            To
-          </label>
-          <LanguageSelect id="to" value={target} onChange={setTarget} />
-        </div>
-      </div>
-
-      <div className="relative mt-4 grid gap-4 lg:grid-cols-2">
-        {busy === "translate" && (
-          <span className="wm-fly pointer-events-none absolute top-1/2 left-1/2 z-10 hidden h-11 w-11 place-items-center rounded-full border-[2.5px] border-edge bg-chilli text-white shadow-[3px_3px_0_var(--color-shadow)] lg:grid" aria-hidden="true">
-            <GlobeIcon width={22} height={22} />
-          </span>
+      <div className="phrase">
+        <header>
+          <h1 className="page-title">Translate</h1>
+          <button disabled={locked} aria-expanded={showRecent} onClick={() => setShowRecent(!showRecent)}>
+            <ClockIcon width={18} height={18} /> Recent {recent.length || ""}
+          </button>
+        </header>
+        {showRecent && (
+          <section className="phrase-history" aria-label="Recent translations">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm text-muted">{recent.length ? "Last 10 phrases on this page" : "No translations yet"}</p>
+              {!!recent.length && <button onClick={() => setRecent([])}>Clear history</button>}
+            </div>
+            {recent.map((r,i) => (
+              <button key={i} disabled={locked} onClick={() => {
+                invalidate(); setText(r.original); setSource(r.source_language);
+                setTarget(r.target_language); setResult(r); setShowRecent(false);
+              }}>
+                <span lang={r.source_language}>{r.original}</span>
+                <strong lang={r.target_language}>{r.translation}</strong>
+              </button>
+            ))}
+          </section>
         )}
-        <section className="card flex flex-col p-4" aria-label="Original">
-          <textarea
-            className={`field min-h-48 flex-1 resize-y text-[1.2rem] leading-relaxed ${source === "ta" || source === "hi" ? scriptFont(source) : ""}`}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={recording ? "Listening…" : "Type here, or press the microphone and speak"}
-            aria-label="Text to translate"
-            lang={source === "auto" ? undefined : source}
-          />
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button className="btn-primary" onClick={() => void translate()} disabled={Boolean(busy) || recording || !text.trim() || over || sameLanguage}>
-              {busy === "translate" ? "Translating…" : "Translate"}
-            </button>
-            {canRecord &&
-              (recording ? (
-                <button className="btn-danger animate-pulse-ring" onClick={() => recorder.current?.stop()}>
-                  <StopIcon /> Stop · {seconds}s
-                </button>
+        <fieldset className="phrase-pair" disabled={locked}>
+          <label>From<LanguageSelect id="from" value={source} onChange={v => choose(v, target)} allowDetect /></label>
+          <SwapButton onClick={swap} disabled={source === "auto"} />
+          <label>To<LanguageSelect id="to" value={target} onChange={v => choose(source, v)} /></label>
+        </fieldset>
+        {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
+        <section className="phrase-stage" data-answer={Boolean(answer)} aria-label="Translation">
+          <div className="phrase-visual">
+            {!answer && <TranslationWave stream={recording ? stream.current : null} />}
+            <Companion busy={!!busy || recording || playback === "playing"} focused={focused} />
+          </div>
+          <div className="phrase-response">
+            <div role="status" aria-live="polite">
+              {answer && result ? (
+                <p className={result.target_language === "en" ? "" : scriptFont(result.target_language)} lang={result.target_language}>{answer}</p>
               ) : (
-                <button className="btn-secondary" onClick={() => void startRecording()} disabled={Boolean(busy)}>
-                  <MicIcon /> {busy === "speech" ? "Recognising…" : "Speak"}
+                <h2>{status || (source === "auto" ? "Speak to detect your language" : "What would you like to say?")}</h2>
+              )}
+            </div>
+            {answer && <div className="phrase-play">
+              {playback === "playing" ? (
+                <button onClick={pause}><PauseIcon /> Pause</button>
+              ) : playback === "paused" ? (
+                <button onClick={resume}><PlayIcon /> Resume</button>
+              ) : (
+                <button onClick={() => void listen()} disabled={locked}>
+                  <SpeakerIcon /> {busy === "listen" ? "Preparing voice…" : result?.audio ? "Play again" : "Listen"}
                 </button>
-              ))}
-            <button className="btn-ghost" onClick={clear} disabled={!text && !result} aria-label="Clear">
-              <TrashIcon /> Clear
-            </button>
-            <span className={`ml-auto text-xs ${over ? "text-danger" : "text-muted"}`}>
-              {text.length} / {MAX_CHARS}
-            </span>
+              )}
+              {playback !== "idle" && <button onClick={stopAudio}><StopIcon /> Stop</button>}
+              <button onClick={() => void copy()}>{copied ? <CheckIcon /> : <CopyIcon />} {copied ? "Copied" : "Copy"}</button>
+            </div>}
           </div>
-          {sameLanguage && <p className="mt-2 text-xs text-muted">Choose two different languages.</p>}
-          {recording && <p className="mt-2 text-xs text-muted">Speak up to {MAX_RECORD_SECONDS} seconds, then press Stop.</p>}
         </section>
-
-        <section className="card flex flex-col p-4" aria-label="Translation" aria-live="polite" aria-busy={busy === "translate" || busy === "speech"}>
-          <div className="min-h-48 flex-1 rounded-2xl border-2 border-dashed border-edge/60 bg-subtle px-4 py-3 text-[1.35rem] leading-relaxed whitespace-pre-wrap" lang={result?.target_language}>
-            {busy === "translate" || busy === "speech" ? (
-              <span className="wm-wait text-muted" role="status" aria-label="Working">
-                <span style={{ ["--i" as string]: 0 }} />
-                <span style={{ ["--i" as string]: 1 }} />
-                <span style={{ ["--i" as string]: 2 }} />
-              </span>
-            ) : result?.translation ? (
-              <span key={result.translation} className={`wm-pop block ${scriptFont(result.target_language)}`}>
-                {result.translation}
-              </span>
-            ) : (
-              <span className="wm-hand text-[1.2rem] text-muted">The translation appears here.</span>
-            )}
+        <section className="phrase-editor" aria-label="Original">
+          <textarea ref={editor} rows={2} className={source === "ta" || source === "hi" ? scriptFont(source) : ""} value={text}
+            readOnly={locked} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+            onChange={e => { invalidate(); setText(e.target.value); }}
+            onKeyDown={e => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canTranslate) {
+                e.preventDefault(); void translate();
+              }
+            }}
+            placeholder={recording ? "Tap Stop when you finish…" : "Type a phrase…"}
+            aria-label="Text to translate" lang={source === "auto" ? undefined : source} />
+          <div className="phrase-controls">
+            {canRecord && (recording ?
+              <button className="phrase-stop" onClick={() => recorder.current?.stop()}><StopIcon /> Stop</button> :
+              <button className="phrase-mic" onClick={() => void startRecording()} disabled={locked || sameLanguage}><MicIcon /> Speak</button>)}
+            {(text || result) && <button disabled={locked} onClick={clear} aria-label="Clear" title="Clear"><TrashIcon /></button>}
+            <span className={over ? "text-danger" : "text-muted"}>{text.length}/{MAX_CHARS}</span>
+            <button className="phrase-send" onClick={() => void translate()} disabled={!canTranslate}>Translate <ArrowIcon /></button>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {playback === "playing" ? (
-              <button className="btn-secondary" onClick={pause}>
-                <PauseIcon /> Pause
-              </button>
-            ) : playback === "paused" ? (
-              <button className="btn-secondary" onClick={resume}>
-                <PlayIcon /> Resume
-              </button>
-            ) : (
-              <button className="btn-secondary" onClick={() => void listen()} disabled={Boolean(busy) || !text.trim() || sameLanguage}>
-                <SpeakerIcon /> {busy === "listen" ? "Preparing voice…" : result?.audio ? "Play again" : "Listen"}
-              </button>
-            )}
-            {playback !== "idle" && (
-              <button className="btn-ghost" onClick={stopAudio}>
-                <StopIcon /> Stop
-              </button>
-            )}
-            <button className="btn-ghost" onClick={() => void copy()} disabled={!result?.translation}>
-              {copied ? <CheckIcon /> : <CopyIcon />} {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
-          <p className="mt-2 text-xs text-muted">AI translations can be wrong — check important details.</p>
         </section>
+        {sameLanguage && <p className="mt-3 text-center text-muted">Choose two different languages.</p>}
+        {source === "auto" && text && <p className="mt-3 text-center text-muted">Select a From language for typed text.</p>}
+        {!canRecord && <p className="mt-3 text-center text-muted">Voice input needs a supported browser on HTTPS or localhost.</p>}
+        {!text && !locked && <div className="phrase-examples">
+          {samples[source]?.map(phrase => <button key={phrase} lang={source} onClick={() => {
+            invalidate(); setText(phrase); editor.current?.focus();
+          }}>{phrase}</button>)}
+        </div>}
+        <div className="mt-6 text-center"><EngineNote caps={caps} /></div>
       </div>
     </Layout>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { ApiError, adminApi } from "../../api";
+import { ServiceMonitor } from "../../components/admin/ServiceMonitor";
 import { CostChart } from "../../components/admin/CostChart";
 import { Meter, StatTile } from "../../components/admin/Stats";
 import { ErrorBanner, Layout, PageHeader } from "../../components/Layout";
@@ -49,6 +50,7 @@ export function AdminDashboardPage() {
           </div>
         }
       />
+      <ServiceMonitor />
       {error && <ErrorBanner message={error} />}
       {!data ? (
         !error && <p className="text-sm text-muted">Loading…</p>

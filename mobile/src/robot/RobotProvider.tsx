@@ -43,6 +43,8 @@ interface RobotValue {
   ask: (text: string) => void;
   choose: (call: RobotCall) => void;
   clear: () => void;
+  /** Stops listening without sending. */
+  discard: () => void;
 }
 
 const RobotContext = createContext<RobotValue | null>(null);
@@ -52,7 +54,7 @@ export function RobotProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const path = usePathname();
   const voice = useQuickTranslate();
-  const { start, stop, play, cancel } = voice;
+  const { start, stop, play, cancel, discard } = voice;
   const language = (user?.preferences.spoken_language ?? "en-IN").slice(0, 2);
 
   const [heard, setHeard] = useState("");
@@ -96,7 +98,7 @@ export function RobotProvider({ children }: { children: ReactNode }) {
       quickSpeakApi
         .speak({ text: text.slice(0, MAX_SPEAK_CHARS), language })
         .then((v) => {
-          if (mine === session.current) return play({ original: text, translation: text, source_language: language, target_language: language, ...v });
+          if (mine === session.current) return play(v);
         })
         .catch(() => undefined); // the words are on screen
     },
@@ -192,8 +194,8 @@ export function RobotProvider({ children }: { children: ReactNode }) {
   const mood: RobotMood = voice.recording ? "listening" : voice.busy || thinking ? "thinking" : voice.playing ? "talking" : happy ? "happy" : "idle";
   const shownError = error || voice.error;
   const value = useMemo<RobotValue>(
-    () => ({ mood, heard, said, choices, error: shownError, target, tapMic, ask: (t) => void ask(t), choose, clear }),
-    [mood, heard, said, choices, shownError, target, tapMic, ask, choose, clear],
+    () => ({ mood, heard, said, choices, error: shownError, target, tapMic, ask: (t) => void ask(t), choose, clear, discard: () => void discard() }),
+    [mood, heard, said, choices, shownError, target, tapMic, ask, choose, clear, discard],
   );
   return <RobotContext.Provider value={value}>{children}</RobotContext.Provider>;
 }

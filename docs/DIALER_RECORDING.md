@@ -7,15 +7,17 @@ Their app rings (web: a box on every page with a short ring; mobile: a card on H
 vibration). When they answer they join the normal translated call room. No phone line and no extra cost:
 it uses the same LiveKit call as invite codes.
 
-* A mobile number finds a person only if it is on their account (an admin adds a
-  *Phone number* for them in Django admin; users cannot verify numbers themselves).
+* A mobile number finds a person only after they verified it by SMS in Settings
+  ([PHONE_VERIFICATION.md](PHONE_VERIFICATION.md)). On `main` (live today) a saved number is enough.
+* **Contacts:** save people with the languages to use for each; the Android app can also match the phone's address book.
+  Numbers of people who are not on Asta Talk are never stored.
 * Unanswered calls become *Missed* after `DIRECT_CALL_RING_SECONDS` (45). Limits: `DIRECT_CALL_DAILY_LIMIT_PER_USER`
   (50 per day) and `DIRECT_CALL_RATE` (30 per hour), plus the existing plan and daily call limits.
 * API: `POST /api/direct/calls/ {to, spoken_language, listen_language, video}`, `GET /api/direct/incoming/`,
   `POST /api/direct/calls/<id>/answer/` and `/decline/` (the caller uses decline to cancel), `GET /api/direct/calls/`.
 
-**Limit:** the app must be open to ring (it checks every 3 s). Ringing with the app closed needs push
-notifications (Firebase), which are not built yet.
+**Limit:** the app must be open to ring (it checks every 3 s). The server and app contain the push code for ringing with
+the app closed, but it needs a Firebase project and a new build ([steps](PRODUCTION_READINESS.md#incoming-call-push-notifications-phone-app)).
 
 Calling normal phone numbers stays under *Dial → Phone number* and still needs a paid SIP line (docs/TELEPHONY.md).
 

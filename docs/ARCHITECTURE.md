@@ -1,5 +1,26 @@
 # Architecture
 
+This page explains the call translator in detail. The system around it:
+
+```
+ Web app (React) ─┐
+ Android app (Expo)├─► Caddy (HTTPS) ─► Django API ─► PostgreSQL · Redis · private media files
+ Counter tablet ──┘                        │  ▲
+        │                                  │  └── job runner (process_meetings): Gemini / Sarvam
+        │ audio                            ├────► Sarvam (instant translate), Claude or Groq (assistant, photos)
+        ▼                                  ├────► Expo push, SMTP, Twilio Verify, Razorpay (each optional)
+ LiveKit (cloud or own server) ◄───────────┘
+        ▲
+        └── translation worker ─► Sarvam
+```
+
+- Web uses a session cookie; the Android app a token; a counter tablet its own device token.
+- Provider keys come from `.env` or, encrypted, from Admin → API keys.
+- In-person meetings do not use LiveKit: the device sends about 40-second chunks to the API ([MEETINGS.md](MEETINGS.md)).
+- Groq answers when there is no Anthropic key. Twilio sends SMS codes; without it, calls go by username only.
+
+## Call translator
+
 ```
  Browser A (React)            LiveKit server (SFU)              Browser B (React)
   mic ──────────────► track "microphone" (A) ───────────────────► plays A's original (ducked)

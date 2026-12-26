@@ -105,9 +105,9 @@ export function ContactForm({
               onPress={() => setVoice(v)}
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
-              style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 2, borderColor: colors.ink, backgroundColor: on ? colors.saffron : colors.surface }}
+              style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: on ? colors.brand : colors.line, backgroundColor: on ? colors.brandSoft : colors.surface }}
             >
-              <Text style={{ fontFamily: fonts.sansBold, color: colors.ink }}>{v ? v[0].toUpperCase() + v.slice(1) : "Default"}</Text>
+              <Text style={{ fontFamily: fonts.sansBold, color: on ? colors.brand : colors.ink }}>{v ? v[0].toUpperCase() + v.slice(1) : "Default"}</Text>
             </Pressable>
           );
         })}
@@ -118,7 +118,7 @@ export function ContactForm({
           <Text style={styles.label}>Favourite</Text>
           <Text style={styles.muted}>Favourites sit at the top of your contacts.</Text>
         </View>
-        <Switch value={favorite} onValueChange={setFavorite} trackColor={{ false: colors.line, true: colors.saffron }} thumbColor={colors.ink} accessibilityLabel="Favourite" />
+        <Switch value={favorite} onValueChange={setFavorite} trackColor={{ false: colors.line, true: colors.brand }} accessibilityLabel="Favourite" />
       </View>
 
       <View style={{ flexDirection: "row", gap: 10 }}>

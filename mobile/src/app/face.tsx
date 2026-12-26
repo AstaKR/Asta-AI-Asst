@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Animated, Easing, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { quickSpeakApi } from "../api";
@@ -14,42 +14,42 @@ type Side = "top" | "bottom";
 const other = (s: Side): Side => (s === "top" ? "bottom" : "top");
 const ACCENT: Record<Side, string> = { top: colors.brand, bottom: colors.accent };
 
-/** Expanding ring behind the mic while someone is speaking. */
-function Pulse({ on, color }: { on: boolean; color: string }) {
-  const [v] = useState(() => new Animated.Value(0));
+const portraits = {
+  top: require("../../assets/partner-1.png"),
+  bottom: require("../../assets/partner-0.png"),
+};
+
+function Partner({ side, active }: { side: Side; active: boolean }) {
+  const { height, width } = useWindowDimensions();
+  const size = Math.max(72, Math.min(158, height * .16, width * .32));
+  const [motion, setMotion] = useState(false);
+  const [lift] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    if (!on) {
-      v.setValue(0);
-      return;
-    }
-    const loop = Animated.loop(Animated.timing(v, { toValue: 1, duration: 1400, easing: Easing.out(Easing.quad), useNativeDriver: true }));
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (mounted) setMotion(!value); });
+    const event = AccessibilityInfo.addEventListener("reduceMotionChanged", value => setMotion(!value));
+    return () => { mounted = false; event.remove(); };
+  }, []);
+  useEffect(() => {
+    lift.setValue(0);
+    if (!motion) return;
+    const step = (toValue: number) => Animated.timing(lift, {
+      toValue, duration: active ? 340 : 1900, useNativeDriver: true, isInteraction: false,
+    });
+    const loop = Animated.loop(Animated.sequence([step(1), step(0)]));
     loop.start();
     return () => loop.stop();
-  }, [on, v]);
-  if (!on) return null;
+  }, [active, lift, motion]);
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={{
-        position: "absolute",
-        width: 96,
-        height: 96,
-        borderRadius: 48,
-        borderWidth: 2,
-        borderColor: color,
-        opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0] }),
-        transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.9] }) }],
-      }}
-    />
+    <Animated.Image source={portraits[side]} accessible={false}
+      style={{ width: size, height: size, transform: [
+        { translateY: lift.interpolate({inputRange:[0,1], outputRange:[0,active ? -6 : -3]}) },
+        { scale: lift.interpolate({inputRange:[0,1], outputRange:[1,active ? 1.05 : 1]}) },
+      ] }} />
   );
 }
 
-/**
- * Face-to-face conversation: one phone on the table between two people. The top half is upside down so the
- * person opposite can read it. Each panel shows the latest sentence in its own language: what that person said,
- * or the translation of what the other person said (tap the speaker to hear it again). Tap the mic to speak and
- * tap again to send, or switch on hands-free and the phone works out who spoke from the language.
- */
+/** Opposite orientations let both people read from a shared phone. */
 export default function FaceToFaceScreen() {
   const insets = useSafeAreaInsets();
   const [lang, setLang] = useState<Record<Side, string>>({ top: "hi", bottom: "ta" });
@@ -62,6 +62,7 @@ export default function FaceToFaceScreen() {
   const locked = Boolean(t.recording || t.busy || auto.listening);
 
   async function toggleHandsFree(on: boolean) {
+    setPicking(null);
     if (!on) await auto.stop();
     setHandsFree(on);
   }
@@ -91,117 +92,70 @@ export default function FaceToFaceScreen() {
     const isBusy = t.busy === side;
     const langName = MEETING_LANGUAGES.find((l) => l.code === lang[side]);
     const micDisabled = Boolean((t.recording && !isRec) || t.busy);
-    const hint = isRec ? "Listening… tap to send" : isBusy ? "Translating…" : handsFree ? "Just speak, then pause" : "Tap on the mic to speak";
+    const greeting = lang[side] === "ta" ? "வணக்கம்!" : lang[side] === "hi" ? "नमस्ते!" : "Hello!";
+    const avatar = <Partner side={side} active={isRec || auto.hearing} />;
 
     return (
-      <View
-        style={{
-          flex: 1,
-          marginHorizontal: 12,
-          marginVertical: 6,
-          borderRadius: 24,
-          backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.line,
-          overflow: "hidden",
-          transform: side === "top" ? [{ rotate: "180deg" }] : [],
-        }}
-      >
-        <View style={{ height: 4, backgroundColor: accent }} />
-        <View style={{ flex: 1, padding: 16 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 40 }}>
-            {picking === side ? (
-              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", flex: 1 }}>
-                {MEETING_LANGUAGES.map((l) => {
-                  const taken = l.code === lang[other(side)];
-                  return (
-                    <Pressable
-                      key={l.code}
-                      disabled={taken}
-                      onPress={() => {
-                        setLang({ ...lang, [side]: l.code });
-                        setPicking(null);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: lang[side] === l.code, disabled: taken }}
-                      style={{
-                        paddingHorizontal: 14,
-                        paddingVertical: 8,
-                        borderRadius: 999,
-                        borderWidth: 1,
-                        borderColor: lang[side] === l.code ? accent : colors.line,
-                        backgroundColor: lang[side] === l.code ? colors.subtle : "transparent",
-                        opacity: taken ? 0.35 : 1,
-                      }}
-                    >
-                      <Text style={{ fontWeight: "700", color: lang[side] === l.code ? accent : colors.ink }}>{l.native}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : (
-              <Pressable
-                onPress={() => setPicking(side)}
-                disabled={locked}
+      <View style={{ flex: 1, transform: side === "top" ? [{rotate:"180deg"}] : [] }}>
+        <ScrollView contentContainerStyle={{ flexGrow:1, justifyContent:"center", padding:16 }}>
+          <View style={{ flexDirection:"row", alignItems:"center", gap:14 }}>
+            {handsFree ? avatar : (
+              <Pressable onPress={() => {
+                setPicking(null);
+                if (isRec) void finish(side);
+                else void t.start(side, () => void finish(side));
+              }}
+                disabled={micDisabled}
                 accessibilityRole="button"
-                accessibilityLabel={`Language: ${langName?.name}. Tap to change`}
-                style={{ flexDirection: "row", alignItems: "center", gap: 8, opacity: locked ? 0.5 : 1 }}
-              >
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: accent }} />
-                <Text style={{ color: colors.ink, fontSize: 18, fontWeight: "700" }}>{langName?.native}</Text>
+                accessibilityLabel={isRec ? "Stop and translate" : "Tap to speak " + langName?.name}
+                style={({pressed}) => ({alignItems:"center", gap:8, opacity:pressed ? .7 : 1})}>
+                {avatar}
+                <Text style={{ color:isRec ? colors.danger : accent, fontWeight:"700", fontSize:14 }}>
+                  {isRec ? "Tap to translate" : isBusy ? "Translating…" : micDisabled ? "Please wait" : "Tap to talk"}
+                </Text>
+              </Pressable>
+            )}
+            <View style={{flex:1, alignItems:"center", gap:8}}>
+              <View style={{paddingHorizontal:16, paddingVertical:10, borderRadius:22, backgroundColor:colors.surface, alignItems:"center"}}>
+                <Text accessibilityLiveRegion="polite" style={{color:colors.ink, fontWeight:"600", fontSize:22, textAlign:"center"}}>
+                  {isRec ? "Listening…" : text || greeting}
+                </Text>
+                {!mine && last && (
+                  <Pressable onPress={() => replay(last.result)} disabled={locked}
+                    accessibilityRole="button" accessibilityLabel="Play translation again"
+                    style={{minHeight:44, minWidth:44, alignItems:"center", justifyContent:"center", opacity:locked ? .45 : 1}}>
+                    <Icon name="volume-high" color={accent} size={22} />
+                  </Pressable>
+                )}
+              </View>
+              <Pressable disabled={locked} accessibilityRole="button"
+                accessibilityLabel={"Change language, " + langName?.name}
+                accessibilityState={{expanded:picking === side}}
+                onPress={() => setPicking(picking === side ? null : side)}
+                style={{minHeight:44, flexDirection:"row", alignItems:"center", gap:6}}>
+                <Text style={{fontSize:17, fontWeight:"700", color:colors.ink}}>{langName?.native}</Text>
                 <Icon name="chevron-down" size={16} color={colors.muted} />
               </Pressable>
-            )}
-            {last && !mine && picking !== side ? (
-              <Pressable onPress={() => replay(last.result)} accessibilityRole="button" accessibilityLabel="Play translation again" hitSlop={10}>
-                <Icon name="volume-high" size={24} color={colors.ink} />
-              </Pressable>
-            ) : null}
-          </View>
-
-          <View style={{ flex: 1, justifyContent: "center" }}>
-            {text ? (
-              <Text
-                style={{ fontSize: text.length > 90 ? 22 : 28, lineHeight: text.length > 90 ? 32 : 40, fontWeight: "600", color: mine ? accent : colors.ink }}
-                accessibilityLiveRegion="polite"
-              >
-                {text}
-              </Text>
-            ) : (
-              <Text style={{ color: colors.muted, fontSize: 16 }}>{handsFree ? "Just speak — then pause." : "Tap the mic and speak."}</Text>
-            )}
-          </View>
-
-          <View style={{ alignItems: "center", gap: 12 }}>
-            {handsFree ? null : (
-              <View style={{ alignItems: "center", justifyContent: "center", height: 100 }}>
-                <Pulse on={isRec} color={colors.danger} />
-                <Pressable
-                  onPress={() => (isRec ? void finish(side) : void t.start(side, () => void finish(side)))}
-                  disabled={micDisabled}
-                  accessibilityRole="button"
-                  accessibilityLabel={isRec ? "Stop and translate" : `Tap to speak ${langName?.name}`}
-                  style={{
-                    width: 80,
-                    height: 80,
-                    borderRadius: 40,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: isRec ? colors.danger : colors.canvas,
-                    borderWidth: 3,
-                    borderColor: isRec ? colors.danger : accent,
-                    opacity: micDisabled ? 0.45 : 1,
-                  }}
-                >
-                  <Icon name={isRec ? "stop" : "mic"} size={34} color={isRec ? "#fff" : accent} />
-                </Pressable>
-              </View>
-            )}
-            <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.subtle, borderWidth: 1, borderColor: colors.line }}>
-              <Text style={{ color: colors.muted, fontSize: 14 }}>{hint}</Text>
             </View>
           </View>
-        </View>
+          {picking === side && !locked && (
+            <View style={{flexDirection:"row", flexWrap:"wrap", justifyContent:"center"}}>
+              {MEETING_LANGUAGES.map(l => (
+                <Pressable key={l.code} accessibilityRole="radio"
+                  accessibilityState={{selected:l.code === lang[side], disabled:l.code === lang[other(side)]}}
+                  disabled={l.code === lang[other(side)]}
+                  onPress={() => {
+                    if (lang[side] !== l.code) setLast(null);
+                    setLang({...lang, [side]:l.code});
+                    setPicking(null);
+                  }}
+                  style={{minHeight:44, justifyContent:"center", paddingHorizontal:12}}>
+                  <Text style={{fontWeight:"700", color:l.code === lang[side] ? accent : colors.ink, opacity:l.code === lang[other(side)] ? .35 : 1}}>{l.native}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </ScrollView>
       </View>
     );
   };
@@ -217,10 +171,8 @@ export default function FaceToFaceScreen() {
         alignItems: "center",
         gap: 6,
         paddingHorizontal: 12,
-        paddingVertical: 7,
+        minHeight: 44,
         borderRadius: 999,
-        borderWidth: 1,
-        borderColor: on ? colors.brand : colors.line,
         backgroundColor: on ? colors.brandSoft : "transparent",
         opacity: disabled ? 0.5 : 1,
       }}
@@ -237,9 +189,9 @@ export default function FaceToFaceScreen() {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
           <Pressable onPress={exit} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6, paddingHorizontal: 8 }}>
             <Icon name="exit-outline" size={20} color={colors.ink} />
-            <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 15 }}>Exit Conversation</Text>
+            <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 15 }}>Exit</Text>
           </Pressable>
-          {pill("Speak aloud", speak, "volume-high", () => setSpeak(!speak), auto.listening)}
+          {pill("Voice", speak, "volume-high", () => setSpeak(!speak), auto.listening)}
           {pill("Hands-free", handsFree, "radio", () => void toggleHandsFree(!handsFree), Boolean(t.recording || t.busy))}
         </View>
         {handsFree ? (

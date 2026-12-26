@@ -42,7 +42,7 @@ until `TELEPHONY_ENABLED=true`.
      number ring that user. Users forward their mobile to their own line (*Translate my phone calls* screen shows it).
    * **One shared number + forwarding header:** only if the provider adds the forwarding subscriber's number in an
      `X-*` header (LiveKit maps only `X-*` headers to attributes). Set `SIP_FORWARDED_FROM_HEADER` to that header before
-     `setup_sip`. The number is matched against users' verified login numbers. **Confirm with the provider first.**
+     `setup_sip`. The number is matched against users' SMS-verified numbers. **Confirm with the provider first.**
 
 ## Safety and cost controls
 

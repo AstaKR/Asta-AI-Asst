@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError, meetingsApi } from "../api";
 import { ErrorBanner, Layout } from "../components/Layout";
@@ -25,7 +25,12 @@ export function MeetingDetailPage() {
   const [config, setConfig] = useState<MeetingConfig | null>(null);
   const [error, setError] = useState("");
   const [summaryPending, setSummaryPending] = useState(false);
-  const [timeMs, setTimeMs] = useState(0);
+  const [params] = useSearchParams();
+  const seconds = Number(params.get("t"));
+  const initialMs = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : 0;
+  const [timeMs, setTimeMs] = useState(initialMs);
+  const [view, setView] = useState<string | null>(null);
+  const [citation, setCitation] = useState<{index: number} | null>(null);
   const [translateTo, setTranslateTo] = useState("");
   const [translating, setTranslating] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
@@ -35,15 +40,16 @@ export function MeetingDetailPage() {
     try {
       const m = await meetingsApi.get(id);
       setMeeting(m);
+      setView(current => current ?? (m.summary && !params.has("t") ? "AI notes" : "Transcript"));
       if (summaryPending && (m.summary_generated_at !== summaryStamp.current || m.summary_error)) setSummaryPending(false);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 404 ? "Meeting not found." : "Could not load the meeting.");
     }
-  }, [id, summaryPending]);
+  }, [id, summaryPending, params]);
 
   useEffect(() => {
     void load();
-    meetingsApi.config().then(setConfig).catch(() => undefined);
+    meetingsApi.config().then(setConfig).catch(() => setError("Could not load notes settings."));
   }, [load]);
 
   // Poll while the server is working on it.
@@ -82,8 +88,12 @@ export function MeetingDetailPage() {
 
   async function remove() {
     if (!window.confirm("Delete this meeting, its recording, transcript and notes permanently?")) return;
-    await meetingsApi.remove(id).catch(() => undefined);
-    navigate("/meetings");
+    try {
+      await meetingsApi.remove(id);
+      navigate("/meetings");
+    } catch {
+      setError("Could not delete the meeting. Please try again.");
+    }
   }
 
   if (!meeting) {
@@ -94,7 +104,8 @@ export function MeetingDetailPage() {
     );
   }
 
-  const active = activeSegmentIndex(meeting.segments, timeMs);
+  const section = view ?? "Transcript";
+  const active = citation?.index ?? activeSegmentIndex(meeting.segments, timeMs);
   return (
     <Layout wide>
       <Link to="/meetings" className="text-sm text-brand hover:underline">
@@ -102,7 +113,7 @@ export function MeetingDetailPage() {
       </Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="page-title text-[clamp(2rem,4.5vw,2.8rem)]">{meeting.title}</h1>
+          <h1 className="page-title [overflow-wrap:anywhere] text-[clamp(2rem,4.5vw,2.8rem)]">{meeting.title}</h1>
           <p className="mt-1 text-sm text-muted">
             {new Date(meeting.recorded_at).toLocaleString()} · {formatClock(meeting.duration_seconds * 1000)} ·{" "}
             {meetingLanguageName(meeting.spoken_language)}
@@ -110,7 +121,7 @@ export function MeetingDetailPage() {
             {meeting.transcription_engine && ` · ${meeting.transcription_engine}`}
           </p>
         </div>
-        <ExportControls meetingId={meeting.id} disabled={meeting.segments.length === 0} timed={meeting.segments.some((s) => s.end_ms > s.start_ms)} />
+
       </div>
 
       <div className="mt-4 space-y-3">
@@ -119,7 +130,7 @@ export function MeetingDetailPage() {
           <div className="rounded-xl border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-warn" role="status">
             {STATUS_TEXT[meeting.status]}
             {meeting.progress > 0 && meeting.status !== "live" && ` — ${meeting.progress}%`}
-            {meeting.status === "queued" && " (the job runner must be running: manage.py process_meetings)"}
+
           </div>
         )}
         {meeting.status === "failed" && (
@@ -135,23 +146,32 @@ export function MeetingDetailPage() {
       </div>
 
       {meeting.has_audio && (
-        <div className="card mt-4 p-4">
-          <audio ref={audio} controls preload="metadata" src={meetingsApi.audioUrl(meeting.id)} onTimeUpdate={(e) => setTimeMs(e.currentTarget.currentTime * 1000)} className="w-full">
+        <div className="mt-4">
+          <audio ref={audio} controls preload="metadata" src={meetingsApi.audioUrl(meeting.id)} onLoadedMetadata={(e) => { if (initialMs) e.currentTarget.currentTime = initialMs / 1000; }} onTimeUpdate={(e) => { setCitation(null); setTimeMs(e.currentTarget.currentTime * 1000); }} className="w-full">
             Your browser cannot play this audio.
           </audio>
         </div>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_400px]">
+      <nav aria-label="Meeting sections" className="mt-5 flex flex-wrap gap-x-4 border-b border-line text-sm font-bold">
+        {["Transcript", "AI notes", "Tools"].map(name => (
+          <button key={name} aria-pressed={section === name} onClick={() => setView(name)}
+            className="min-h-12 border-b-2 border-transparent text-muted aria-pressed:border-brand aria-pressed:text-brand">{name === "Tools" ? "Export & more" : name}</button>
+        ))}
+      </nav>
+      <div hidden={section !== "Transcript"}>
         <TranscriptPanel
           meetingId={meeting.id}
           segments={meeting.segments}
           translationLanguage={meeting.translation_language}
           activeIndex={active}
+          citation={citation}
           onSeek={seek}
-          onSegmentSaved={(seg) => setMeeting({ ...meeting, segments: meeting.segments.map((s) => (s.index === seg.index ? seg : s)) })}
+          onSegmentSaved={(seg) => setMeeting(prev => prev && ({ ...prev, segments: prev.segments.map(s => s.index === seg.index ? seg : s) }))}
         />
-        <div className="space-y-4">
+      </div>
+      <div hidden={section !== "AI notes"} className="max-w-3xl py-6">
+          {!config && <p role="status">{error || "Loading notes…"}</p>}
           {config && (
             <MeetingSummary
               meeting={meeting}
@@ -161,14 +181,26 @@ export function MeetingDetailPage() {
                 summaryStamp.current = meeting.summary_generated_at;
                 setSummaryPending(true);
               }}
-              onSeek={seek}
-              onActionItem={(item) => setMeeting({ ...meeting, action_items: meeting.action_items.map((a) => (a.id === item.id ? item : a)) })}
+              onCite={(index) => {
+                const segment = meeting.segments.find(s => s.index === index);
+                if (!segment) return;
+                setView("Transcript");
+                setCitation({index});
+                seek(segment.start_ms);
+              }}
+              onActionItem={(item) => setMeeting(prev => prev && ({ ...prev, action_items: prev.action_items.map(a => a.id === item.id ? item : a) }))}
             />
           )}
-          <section className="card space-y-3 p-5">
+      </div>
+      <div hidden={section !== "Tools"} className="max-w-2xl divide-y divide-line">
+          <section className="space-y-3 py-6">
+            <h2 className="page-title text-[1.35rem]">Export</h2>
+        <ExportControls meetingId={meeting.id} disabled={meeting.segments.length === 0} timed={meeting.segments.some((s) => s.end_ms > s.start_ms)} />
+          </section>
+          <section className="space-y-3 py-6">
             <h2 className="page-title text-[1.35rem]">Translation</h2>
             <div className="flex gap-2">
-              <select className="field" value={translateTo} onChange={(e) => setTranslateTo(e.target.value)} aria-label="Translate into">
+              <select className="field min-w-0" value={translateTo} onChange={(e) => setTranslateTo(e.target.value)} aria-label="Translate into">
                 <option value="">Translate transcript into…</option>
                 {MEETING_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -182,7 +214,7 @@ export function MeetingDetailPage() {
             </div>
             <p className="text-xs text-muted">Original text is kept; the translation is stored separately. Uses Sarvam translation credits.</p>
           </section>
-          <section className="card space-y-2 p-5 text-sm">
+          <section className="space-y-2 py-6 text-sm">
             <h2 className="page-title text-[1.35rem]">Details</h2>
             <p className="text-muted">
               Speech recognised {Math.round(meeting.stt_seconds)} s · translated {meeting.translate_chars} chars
@@ -192,7 +224,6 @@ export function MeetingDetailPage() {
               Delete meeting
             </button>
           </section>
-        </div>
       </div>
     </Layout>
   );

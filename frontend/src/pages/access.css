@@ -1,0 +1,76 @@
+.access {
+  min-height:100dvh;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  position:relative;
+  background:var(--color-surface);
+  color:var(--color-ink);
+}
+.access header {
+  position:absolute; inset:0 0 auto;
+  padding:24px 4vw;display:flex;align-items:center;justify-content:space-between;
+  z-index:1;
+}
+.access-story {
+  display:flex;align-items:center;justify-content:center;flex-direction:column;
+  text-align:center;padding:100px 4vw 64px;overflow:hidden;
+  background:radial-gradient(ellipse at 12% 4%,#ffead5 0,transparent 48%),radial-gradient(ellipse at 95% 94%,#d6eaff,transparent 55%),#ebeaff;
+  color:#1c2450;
+}
+[data-theme=dark] .access-story {background:radial-gradient(ellipse at 8% 0%,#3c3152,transparent 60%),#192345;color:#f7f7ff}
+.access-scene {width:min(100%,540px);aspect-ratio:1.8;position:relative;container-type:inline-size;margin-bottom:32px}
+.access-orbit {position:absolute;inset:0;width:100%;color:#9487de}
+.access-orbit path:not(:first-child) {transform-box:fill-box;transform-origin:center;opacity:.8}
+.access-person {position:absolute;bottom:0;left:0;width:34%;display:grid;justify-items:center;gap:10px}
+.access-person:last-child {left:auto;right:0}
+.access-person span {font-size:3.4cqw;color:#202853;background:white;padding:1.6cqw 3cqw;border-radius:5cqw 5cqw 5cqw 0;font-weight:700;box-shadow:0 6px 22px #514aa51a}
+.access-person:last-child span {border-radius:5cqw 5cqw 0 5cqw}
+.access-person svg {width:100%}
+.access-scene .asta-art {position:absolute;left:50%;top:26%;transform:translate(-50%,-50%);zoom:1}
+.access:has(input[autocomplete$=password]:focus) .asta-eyes {animation:none;transform:scaleY(.12)}
+.access-story h2 {font-size:clamp(35px,4vw,66px);line-height:1.05;letter-spacing:-.055em;font-weight:750}
+.access-story p {max-width:365px;margin-top:20px;line-height:1.6;font-size:17px;opacity:.8}
+.access-form {margin:auto;width:min(81%,410px);padding-block:96px 52px}
+.access-form h1 {font-size:clamp(29px,3vw,40px);letter-spacing:-.05em;line-height:1.18;font-weight:740}
+.access-switch {margin:6px 0 18px;color:var(--color-muted)}
+.access-switch button,.access-options button {font-weight:680;color:var(--color-brand);min-height:44px}
+.access button:not(:disabled) {cursor:pointer}
+.access button:disabled {opacity:.58}
+.access button:not(.access-submit):hover,.access header a:hover {text-decoration:underline}
+.access-label {display:block;font-weight:650;font-size:14px;margin-bottom:6px}
+.access-label small {float:right;font-size:13px;color:var(--color-muted);font-weight:450}
+.access-input {width:100%;height:50px;font-size:16px;border:1px solid var(--color-edge);border-radius:12px;padding:0 14px;background:var(--color-canvas)}
+.access-input:focus {outline:3px solid var(--color-brand-soft);border-color:var(--color-brand)}
+.access-register {display:grid;grid-template-columns:1fr 1fr;gap:16px 12px}
+.access-register label:first-child {grid-column:1/-1}
+.access-register label {min-width:0}
+.access-options {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:14px;margin-block:4px 14px}
+.access-submit {width:100%;min-height:52px;border-radius:14px;background:#4848c7;color:white;font-size:16px;font-weight:700;box-shadow:0 6px 18px #4848c72b}
+.access-submit:hover {background:#3939ad}
+@media(prefers-reduced-motion:no-preference) {
+  .access-orbit path:not(:first-child) {animation:voice-beat .75s infinite ease-in-out alternate}
+  .access-person span {animation:welcome-float 4s ease-in-out infinite alternate}
+  .access-person:last-child span {animation-delay:-3s}
+}
+@keyframes voice-beat {to{transform:scaleY(.3)}}
+@keyframes welcome-float {to{transform:translateY(-7px)}}
+@media(max-width:960px) {
+  .access-scene .asta-art {transform:translate(-50%,-50%) scale(.74)}
+}
+@media(max-width:800px) {
+  .access {display:flex;flex-direction:column}
+  .access header {padding:16px 6vw}
+  .access-story {padding:74px 0 16px;border-radius:0 0 50% 50% / 0 0 10% 10%}
+  .access-story h2,.access-story p {display:none}
+  .access-scene {width:min(75%,310px);margin:0}
+  .access-scene .asta-art {transform:translate(-50%,-50%) scale(.61)}
+  .access-form {width:min(88%,410px);padding:28px 0;margin:0 auto}
+  .access:has(.access-register) .access-scene {width:190px}
+  .access:has(.access-register) .asta-art {transform:translate(-50%,-50%) scale(.4)}
+  .access-register {grid-template-columns:1fr}
+  .access-switch {margin-bottom:10px}
+}
+@media(max-width:420px) {
+  .access-scene {width:82%}
+  .access-options,.access-options label {font-size:13px}
+}

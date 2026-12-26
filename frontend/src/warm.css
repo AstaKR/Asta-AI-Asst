@@ -1,20 +1,18 @@
-/* "Chai stall" print theme for the public pages (landing, sign-in).
-   Paper, ink, saffron, chilli and indigo; hard ink outlines with offset shadows, paper grain, hand-made motion.
-   Everything is scoped under .warm so the app screens keep their own look. Imported from index.css. */
+/* Public pages share the workspace palette, with a light surface for the demo. */
 
 @theme static {
-  --color-paper: #f5ecdc;
+  --color-paper: #f5f8fc;
   --color-paper-2: #ecdfc6;
-  --color-jasmine: #fffaf0;
-  --color-chai: #1c1712;
+  --color-jasmine: #ffffff;
+  --color-chai: #14243d;
   --color-saffron: #f5a623;
   --color-saffron-deep: #e08a00;
   --color-chilli: #d6402a;
   --color-chilli-text: #aa2f1b;
-  --color-neel: #1f2d6e;
-  --color-butter: #fbe2a0;
-  --color-blush: #f6cfc3;
-  --color-mist: #cfd6f1;
+  --color-neel: #203e91;
+  --color-butter: #fff0c9;
+  --color-blush: #d9f4eb;
+  --color-mist: #dfe7ff;
 
   /* Fraunces: a soft, wonky serif with real character. Tiro faces carry Tamil and Devanagari in the same serif spirit. */
   --font-display: "Fraunces Variable", "Iowan Old Style", Georgia, "Tiro Tamil", "Tiro Devanagari Hindi", serif;
@@ -28,10 +26,10 @@
 .warm {
   color-scheme: light;
   /* Re-point the shared tokens so shared bits (error banners, muted text, focus rings) read correctly on paper. */
-  --color-ink: #1c1712;
-  --color-muted: #5a5046;
-  --color-canvas: #f5ecdc;
-  --color-surface: #fffaf0;
+  --color-ink: #14243d;
+  --color-muted: #50617a;
+  --color-canvas: #f5f8fc;
+  --color-surface: #ffffff;
   --color-subtle: rgb(28 23 18 / 0.06);
   --color-line: rgb(28 23 18 / 0.22);
   --color-danger: #a8231b;
@@ -40,10 +38,10 @@
   --color-accent-soft: rgb(15 107 92 / 0.1);
   --color-neon: #aa2f1b;
   --color-neon-soft: rgb(214 64 42 / 0.12);
-  --color-brand: #1f2d6e;
+  --color-brand: #203e91;
   --color-brand-soft: rgb(31 45 110 / 0.1);
-  --color-edge: #1c1712;
-  --color-shadow: #1c1712;
+  --color-edge: #14243d;
+  --color-shadow: #14243d;
 
   position: relative;
   isolation: isolate;
@@ -55,19 +53,8 @@
   font-size: 1.0625rem;
   line-height: 1.55;
 }
-/* Paper grain: a fixed speckle layer over the whole page. */
-.warm::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  pointer-events: none;
-  opacity: 0.5;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .11 0 0 0 0 .09 0 0 0 0 .07 .9 0 0 0 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-/* The app's aurora background is behind this page; stop it animating for nothing. */
 body.warm-body {
-  background: #f5ecdc;
+  background: #f5f8fc;
 }
 body.warm-body::before,
 body.warm-body::after {
@@ -80,11 +67,11 @@ body.warm-body::after {
 
 /* Shared alert banners (sign-in errors) get the same inked-sticker treatment. */
 .warm [role="alert"] {
-  border: 2.5px solid var(--color-chai);
+  border: 1px solid #ccd6e5;
   background: var(--color-blush);
   color: var(--color-chai);
   font-weight: 600;
-  box-shadow: 3px 3px 0 var(--color-chai);
+  box-shadow: 0 4px 16px rgb(20 36 61 / 0.08);
 }
 
 /* ---------- type ---------- */
@@ -97,11 +84,11 @@ body.warm-body::after {
   text-wrap: balance;
 }
 .wm-title {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 700;
   font-variation-settings: "SOFT" 80, "WONK" 1, "opsz" 72;
   letter-spacing: -0.02em;
-  line-height: 1.04;
+  line-height: 1.16;
   text-wrap: balance;
 }
 .wm-hand {
@@ -126,15 +113,15 @@ body.warm-body::after {
 /* ---------- parts ---------- */
 @utility wm-card {
   background: var(--color-jasmine);
-  border: 2.5px solid var(--color-chai);
-  border-radius: 26px;
-  box-shadow: 6px 6px 0 var(--color-chai);
+  border: 1px solid #ccd6e5;
+  border-radius: 20px;
+  box-shadow: 0 4px 16px rgb(20 36 61 / 0.08);
 }
 @utility wm-lift {
   transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s;
   &:hover {
     transform: translate(-3px, -3px) rotate(0deg);
-    box-shadow: 9px 9px 0 var(--color-chai);
+    box-shadow: 0 4px 16px rgb(20 36 61 / 0.08);
   }
 }
 @utility wm-btn {
@@ -149,19 +136,19 @@ body.warm-body::after {
   line-height: 1.2;
   color: var(--color-chai);
   background: var(--color-saffron);
-  border: 2.5px solid var(--color-chai);
-  border-radius: 999px;
-  box-shadow: 4px 4px 0 var(--color-chai);
+  border: 1px solid #ccd6e5;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgb(20 36 61 / 0.08);
   cursor: pointer;
   transition: transform 0.15s, box-shadow 0.15s, background-color 0.15s;
   &:hover:not(:disabled) {
     transform: translate(-2px, -2px);
-    box-shadow: 6px 6px 0 var(--color-chai);
+    box-shadow: 0 4px 16px rgb(20 36 61 / 0.08);
     background: #ffb83d;
   }
   &:active:not(:disabled) {
     transform: translate(3px, 3px);
-    box-shadow: 1px 1px 0 var(--color-chai);
+    box-shadow: 0 4px 16px rgb(20 36 61 / 0.08);
   }
   &:disabled {
     opacity: 0.55;
@@ -171,7 +158,7 @@ body.warm-body::after {
 @utility wm-btn-quiet {
   background: var(--color-jasmine);
   &:hover:not(:disabled) {
-    background: #fff;
+    background: #eef3ff;
   }
 }
 @utility wm-field {
@@ -181,7 +168,7 @@ body.warm-body::after {
   font-size: 1rem;
   color: var(--color-chai);
   background: var(--color-jasmine);
-  border: 2.5px solid var(--color-chai);
+  border: 1px solid #78879c;
   border-radius: 14px;
   outline: none;
   transition: box-shadow 0.15s, transform 0.15s;
@@ -204,12 +191,12 @@ body.warm-body::after {
   align-items: center;
   gap: 0.5rem;
   padding: 0.35rem 0.9rem;
-  border: 2px solid var(--color-chai);
+  border: 1px solid #ccd6e5;
   border-radius: 999px;
   background: var(--color-butter);
   font-weight: 700;
   font-size: 0.85rem;
-  box-shadow: 3px 3px 0 var(--color-chai);
+  box-shadow: 0 4px 16px rgb(20 36 61 / 0.08);
 }
 /* Kolam-style dot grid. */
 .wm-dots {
@@ -369,9 +356,9 @@ body.warm-body::after {
 .wm-bubble {
   padding: 0.85rem 1rem;
   background: #fff;
-  border: 2.5px solid var(--color-chai);
+  border: 1px solid #ccd6e5;
   border-radius: 18px;
-  box-shadow: 3px 3px 0 var(--color-chai);
+  box-shadow: 0 4px 16px rgb(20 36 61 / 0.08);
   opacity: 0.45;
   transform: scale(0.97);
   transition: opacity 0.3s, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
@@ -380,3 +367,11 @@ body.warm-body::after {
   opacity: 1;
   transform: none;
 }
+
+.warm header { border-bottom: 1px solid #d7e0ec; backdrop-filter: blur(16px); }
+.warm header img { border: 0; box-shadow: none; }
+.warm .wm-btn:not(.wm-btn-quiet) { background: #2447a5; color: white; border-color: transparent; }
+.warm .wm-btn:not(.wm-btn-quiet):hover { background: #19367f; }
+.warm .wm-sticker { background: #e6ecff; color: #203e91; rotate: none; box-shadow: none; }
+.warm .wm-field:focus { box-shadow: 0 0 0 3px #e6ecff; transform: none; }
+.warm .wm-field[aria-invalid="true"] { border-color: var(--color-danger); }

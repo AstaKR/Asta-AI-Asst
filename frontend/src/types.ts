@@ -5,13 +5,18 @@ export interface Preferences {
   voice: string;
   show_subtitles: boolean;
   original_voice_volume: number;
+  /** The robot may place a call without a click on Call. */
+  assistant_auto_call?: boolean;
 }
 
 export interface User {
   id: number;
   username: string;
   phone_number?: string | null;
+  unverified_phone?: string | null;
+  phone_verification_enabled?: boolean;
   email?: string | null;
+  email_verification?: { email: string; sent_to: string; expires_in: number; resend_in: number } | null;
   email_verified?: boolean;
   is_staff?: boolean;
   preferences: Preferences;
@@ -303,6 +308,25 @@ export interface KeysPayload {
 }
 
 /** A saved person in the phonebook, with the languages to use when calling them. */
+export type RobotScreen = "home" | "dial" | "contacts" | "translate" | "face" | "photo" | "meetings" | "new_meeting" | "settings" | "forwarding" | "how_it_works";
+
+/** Who to call and with which of my languages, as worked out by the server. */
+export interface RobotCall {
+  to: string;
+  contact: Contact | null;
+  spoken_language: string;
+  listen_language: string;
+  video: boolean;
+}
+
+/** What the robot does with a request. `auto_call` is true only when it may dial without a click on Call. */
+export type RobotReply =
+  | { action: "answer"; say: string }
+  | { action: "open"; say: string; screen: RobotScreen }
+  | { action: "translate"; say: string; text: string; source_language: string; target_language: string }
+  | { action: "call"; say: string; call: RobotCall; auto_call: boolean }
+  | { action: "choose"; say: string; choices: RobotCall[]; auto_call: boolean };
+
 export interface Contact {
   id: number;
   name: string;

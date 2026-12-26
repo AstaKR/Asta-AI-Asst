@@ -26,7 +26,7 @@ export function LanguagePicker({ value, onChange, showVoice = true }: Props) {
         <fieldset>
           <legend className="label">Your language</legend>
           <p className="mb-3 text-sm text-muted">You will speak in this language and hear the other person translated into it.</p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             {codes.map((code) => {
               const active = value.spoken_language === code;
               return (
@@ -35,14 +35,14 @@ export function LanguagePicker({ value, onChange, showVoice = true }: Props) {
                   key={code}
                   aria-pressed={active}
                   onClick={() => onChange({ ...value, spoken_language: code, listen_language: code })}
-                  className={`relative rounded-2xl border-[2.5px] border-edge px-4 py-3 text-left transition duration-200 ${
-                    active ? "-rotate-1 bg-saffron text-[#1c1712] shadow-[4px_4px_0_var(--color-shadow)]" : "bg-surface hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--color-shadow)]"
+                  className={`relative rounded-xl border px-1 py-4 text-center sm:px-4 sm:text-left transition duration-200 ${
+                    active ? "border-brand bg-brand-soft text-brand ring-1 ring-brand" : "border-edge bg-surface hover:border-brand"
                   }`}
                 >
-                  <div className={`text-[1.55rem] leading-tight ${scriptFont(code)}`}>{NATIVE_NAMES[code]}</div>
+                  <div className={`text-base leading-relaxed sm:text-xl ${scriptFont(code)}`}>{NATIVE_NAMES[code]}</div>
                   <div className={`text-xs font-semibold ${active ? "" : "text-muted"}`}>{LANGUAGE_NAMES[code]}</div>
                   {active && (
-                    <span className="wm-pop absolute top-2 right-2 grid h-6 w-6 place-items-center rounded-full border-2 border-edge bg-[#1c1712] text-saffron" aria-hidden="true">
+                    <span className="wm-pop absolute -top-2 -right-1 grid h-5 w-5 place-items-center rounded-full bg-[#394abd] text-white sm:top-2 sm:right-2" aria-hidden="true">
                       <CheckIcon width={14} height={14} strokeWidth={3} />
                     </span>
                   )}
@@ -58,7 +58,7 @@ export function LanguagePicker({ value, onChange, showVoice = true }: Props) {
             <select className="field" value={value.spoken_language} onChange={(e) => onChange({ ...value, spoken_language: e.target.value })}>
               {codes.map((c) => (
                 <option key={c} value={c}>
-                  {LANGUAGE_NAMES[c]} · {NATIVE_NAMES[c]}
+                  {c === "en-IN" ? LANGUAGE_NAMES[c] : `${LANGUAGE_NAMES[c]} · ${NATIVE_NAMES[c]}`}
                 </option>
               ))}
             </select>
@@ -68,7 +68,7 @@ export function LanguagePicker({ value, onChange, showVoice = true }: Props) {
             <select className="field" value={value.listen_language} onChange={(e) => onChange({ ...value, listen_language: e.target.value })}>
               {codes.map((c) => (
                 <option key={c} value={c}>
-                  {LANGUAGE_NAMES[c]} · {NATIVE_NAMES[c]}
+                  {c === "en-IN" ? LANGUAGE_NAMES[c] : `${LANGUAGE_NAMES[c]} · ${NATIVE_NAMES[c]}`}
                 </option>
               ))}
             </select>

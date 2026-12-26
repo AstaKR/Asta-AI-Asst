@@ -639,6 +639,12 @@ def test_worker_segment_endpoint_requires_secret_and_consent():
 
     first = a.post(f"/api/rooms/{code}/transcript/", {"save": True}, format="json").json()
     assert first["save_transcript"] is False and first["waiting_for"] == ["bharat"]
+    for invalid in ({}, {"save": "false"}, {"save": 1}, {"save": None}, ["yes"]):
+        assert b.post(f"/api/rooms/{code}/transcript/", invalid, format="json").status_code == 400
+    room.refresh_from_db()
+    assert not room.save_transcript
+    assert not room.participants.get(user__username="bharat").transcript_consent
+    assert not Meeting.objects.filter(call_room=room).exists()
     second = b.post(f"/api/rooms/{code}/transcript/", {"save": True}, format="json").json()
     assert second["save_transcript"] is True
     assert post_segment(room, "u2", "hello", now, now + 500).json()["stored"] == 2  # one copy per participant

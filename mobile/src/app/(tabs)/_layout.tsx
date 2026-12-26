@@ -1,7 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Redirect, Tabs } from "expo-router";
+import { Tabs } from "expo-router";
 
-import { useAuth } from "../../auth";
 import { colors, fonts, type IconName } from "../../components/ui";
 
 const TABS: { name: string; title: string; icon: IconName; iconActive: IconName }[] = [
@@ -13,9 +12,6 @@ const TABS: { name: string; title: string; icon: IconName; iconActive: IconName 
 ];
 
 export default function TabsLayout() {
-  const { user } = useAuth();
-  // Everyone needs a saved mobile number so others can find them; the add-number screen opens until they save one.
-  if (user && !user.phone_number) return <Redirect href={"/add-number" as never} />;
   return (
     <Tabs
       screenOptions={{
@@ -23,9 +19,10 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.ink,
         headerTitleStyle: { fontFamily: fonts.display, fontSize: 22, color: colors.ink },
-        tabBarActiveTintColor: colors.chilliText,
+        tabBarActiveTintColor: colors.brand,
+        tabBarHideOnKeyboard: true,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.ink, borderTopWidth: 2.5, height: 66, paddingTop: 6, paddingBottom: 8 },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, paddingTop: 4 },
         tabBarLabelStyle: { fontSize: 11, fontFamily: fonts.sansBold },
         sceneStyle: { backgroundColor: colors.canvas },
       }}

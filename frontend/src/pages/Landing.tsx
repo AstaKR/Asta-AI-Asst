@@ -10,22 +10,9 @@ import { WarmShell } from "../components/warm/WarmShell";
 
 const steps = [
   { icon: MicIcon, title: "You speak naturally", body: "Talk in Tamil, Hindi or English, the way you normally would.", tint: "bg-butter", tilt: -1.6 },
-  { icon: GlobeIcon, title: "It translates in flight", body: "Each sentence is recognised and translated in about a couple of seconds.", tint: "bg-blush", tilt: 1.2 },
+  { icon: GlobeIcon, title: "Pause for translation", body: "Asta Talk translates each sentence after you pause.", tint: "bg-blush", tilt: 1.2 },
   { icon: SpeakerIcon, title: "They hear their language", body: "A natural voice speaks the translation to the other person, with optional subtitles.", tint: "bg-mist", tilt: -0.8 },
 ];
-
-/** Words that rise in one by one; `from` keeps the stagger going across lines. */
-function Words({ text, from = 0 }: { text: string; from?: number }) {
-  return (
-    <>
-      {text.split(" ").map((w, i) => (
-        <span key={`${w}-${i}`} className="wm-word mr-[0.22em]" style={{ ["--i" as string]: from + i }}>
-          {w}
-        </span>
-      ))}
-    </>
-  );
-}
 
 function Equalizer() {
   const heights = [40, 72, 100, 58, 84, 36, 92, 64, 48, 78, 30, 66];
@@ -55,59 +42,25 @@ export function Landing() {
             <SwapIcon width={16} height={16} aria-hidden="true" />
             English
           </span>
-          <h1 className="wm-display mt-6 text-[clamp(2.9rem,8.2vw,5.9rem)]">
-            <span className="block">
-              <Words text="Say it" />
-              <span className="wm-mark rounded-sm px-1">
-                <Words text="your way." from={2} />
-              </span>
-            </span>
-            <span className="mt-1 block">
-              <Words text="They'll hear it" from={4} />
-              <span className="relative inline-block">
-                <span className="wm-word text-chilli-text" style={{ ["--i" as string]: 7 }}>
-                  theirs.
-                </span>
-                <svg className="pointer-events-none absolute -bottom-2 left-0 h-3.5 w-full overflow-visible" viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true">
-                  <path d="M2 9 C 22 2, 38 14, 60 7 S 100 1, 122 8 S 168 13, 198 4" fill="none" stroke="var(--color-chilli)" strokeWidth="5" strokeLinecap="round" pathLength="1" className="wm-draw" />
-                </svg>
-              </span>
-            </span>
+          <h1 className="mt-6 text-[clamp(2.75rem,5.7vw,4.65rem)] font-bold leading-[1.04] tracking-[-0.038em]">
+            Speak in Tamil.<br />
+            <span className="text-neel">Be heard in Hindi.</span>
           </h1>
-          <p className="mt-8 max-w-xl text-[1.2rem] leading-relaxed text-muted">
-            Live voice translation for calls, meetings and face-to-face talk. No lessons, no typing, no waiting for an interpreter. Just talk.
+          <p className="mt-6 max-w-md text-lg leading-relaxed text-muted">
+            Talk in your own language on an Asta Talk internet call. Pause after each sentence to hear the translation and follow along with live subtitles.
           </p>
-          <div className="mt-9 flex flex-wrap items-center gap-x-5 gap-y-4">
-            <Link to={start} className="wm-btn">
-              Start a call <ArrowIcon width={18} height={18} aria-hidden="true" />
-            </Link>
-            <Link to={join} className="wm-btn wm-btn-quiet">
-              Join with a code
-            </Link>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link to={start} className="wm-btn">Start a call <ArrowIcon width={18} height={18} /></Link>
+            <Link to={join} className="wm-btn wm-btn-quiet">Join with a code</Link>
           </div>
-          <dl className="mt-11 flex max-w-lg flex-wrap gap-x-8 gap-y-4">
-            {[
-              ["3", "languages"],
-              ["2-way", "voice"],
-              ["0", "recordings unless everyone agrees"],
-            ].map(([v, k]) => (
-              <div key={k} className="flex items-baseline gap-2">
-                <dt className="wm-title text-[2rem]">{v}</dt>
-                <dd className="max-w-[9rem] text-[0.88rem] leading-tight text-muted">{k}</dd>
-              </div>
-            ))}
-          </dl>
+          <Link className="mt-6 inline-flex items-center gap-2 font-semibold text-neel underline-offset-4 hover:underline" to="/how-it-works">
+            See how translation works <ArrowIcon width={16} height={16} />
+          </Link>
         </div>
 
         <div className="relative">
           <Stage />
-          <p className="wm-hand absolute -bottom-10 left-2 hidden -rotate-3 items-center gap-2 text-[1.15rem] text-chilli-text lg:flex" aria-hidden="true">
-            <svg width="46" height="34" viewBox="0 0 46 34" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 30 C 8 12, 24 6, 40 8" />
-              <path d="M32 2 L41 8 L33 15" />
-            </svg>
-            it really talks back, try it
-          </p>
+          <p className="mt-4 text-center text-sm font-medium text-muted">Sample conversation · Tamil and Hindi with English subtitles</p>
         </div>
       </section>
 
@@ -244,7 +197,7 @@ export function Landing() {
             <Star className="wm-spin-slow absolute -right-20 -bottom-20 h-64 w-64 text-butter" />
             <div className="relative">
               <h2 className="wm-display text-[clamp(2.3rem,6vw,4.4rem)]">Ready when you are.</h2>
-              <p className="mx-auto mt-4 max-w-lg text-[1.15rem]">Create an account, pick your language and share a code. It takes under a minute.</p>
+              <p className="mx-auto mt-4 max-w-lg text-[1.15rem]">Create an account, pick your language and share a code.</p>
               <Link to={start} className="wm-btn mt-8 !bg-chai !text-jasmine hover:!bg-neel">
                 Start now <ArrowIcon width={18} height={18} aria-hidden="true" />
               </Link>

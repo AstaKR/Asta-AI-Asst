@@ -24,7 +24,8 @@ Pick the one action that does what the person wants.
 
 Actions:
 - call: they want to phone someone. Put the person's name in `name_latin` (Latin letters, the usual Indian spelling,
-  without "to", case endings or honorifics: "ஆனந்திக்கு" is "Anandhi") and in `name_native` as it was said. If they gave
+  without "to", case endings or honorifics: "ஆனந்திக்கு" is "Anandhi") and the same bare name in `name_native` in the script it
+  was said in ("ஆனந்தி"). If they gave
   a phone number instead, put its digits in `number`. `video` is true only if they asked for video.
   `my_spoken_language` and `my_listen_language` are only for what this person clearly says THEY will speak or want to
   hear; otherwise leave them "". If they say what the other person speaks, leave both "" (the other person chooses on
@@ -98,12 +99,25 @@ def _native(name: str) -> str:
     return " ".join(unicodedata.normalize("NFC", name).casefold().split())
 
 
+# "to Ravi" / "Ravi" as an object: ரவிக்கு, குமாருக்கு, அம்மாவுக்கு, ஆனந்தியை, குமாரை. Longest ending first.
+_TAMIL_ENDINGS = (("வுக்கு", ""), ("ுக்கு", "்"), ("க்கு", ""), ("யை", ""), ("வை", ""), ("ை", "்"))
+
+
+def _bare(name: str) -> str:
+    """The name without a Tamil case ending, which the AI sometimes leaves on."""
+    name = unicodedata.normalize("NFC", name).strip()
+    for ending, back in _TAMIL_ENDINGS:
+        if name.endswith(ending) and len(name) > len(ending) + 1:
+            return name[: -len(ending)] + back
+    return name
+
+
 def find_contacts(user, latin: str, native: str) -> list[tuple[float, Contact]]:
     """This user's contacts that could be the name they said, best first."""
-    wanted, said = _fold(latin), _native(native)
+    wanted, said, bare = _fold(latin), _native(native), _native(_bare(native))
     found = []
     for c in Contact.objects.filter(owner=user, user__is_active=True).select_related("user"):
-        score = max(_score(wanted, _fold(c.name)), _score(said, _native(c.name)), _score(wanted, _fold(c.user.username)))
+        score = max(_score(wanted, _fold(c.name)), _score(said, _native(c.name)), _score(bare, _native(c.name)), _score(wanted, _fold(c.user.username)))
         if score >= POSSIBLE:
             found.append((score, c))
     return sorted(found, key=lambda x: (-x[0], -x[1].call_count, x[1].name))[:5]
@@ -175,7 +189,7 @@ def _call(user, r: dict, language: str) -> dict:
         return {"action": "answer", "say": say("who")}
     found = find_contacts(user, r["name_latin"], r["name_native"])
     if not found:
-        return {"action": "open", "screen": "contacts", "say": say("unknown", name)}
+        return {"action": "open", "screen": "contacts", "say": say("unknown", _bare(name))}
     if found[0][0] >= STRONG and (len(found) == 1 or found[1][0] < STRONG):
         c = found[0][1]
         return ready(c.name, to=c.target, contact=ContactSerializer(c).data, **languages(c))

@@ -1,5 +1,5 @@
-// The app's 3D scenes: the robot helper, and two people talking on the Translate screen. Runs inside a WebView.
-// Built into src/scene/html.ts by `npm run build:scene`. The app drives it with window.asta.set({...}).
+// The 3D scenes: the robot helper, and two people talking on the Translate screen. Runs in a WebView in the app and in an
+// iframe on the website. `npm run build:scene` builds it for both. The app drives it with window.asta.set({...}).
 import {
   AmbientLight, CanvasTexture, CapsuleGeometry, Clock, Color, CircleGeometry, CylinderGeometry, DirectionalLight, Group,
   HemisphereLight, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Scene, SphereGeometry,
@@ -7,8 +7,9 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
-const C = { ink: "#1c1712", saffron: "#f5a623", cream: "#fffaf0", chilli: "#d6402a", indigo: "#1f2d6e", teal: "#5fd3b5", green: "#0f6b5c" };
-const tell = (msg) => window.ReactNativeWebView?.postMessage(JSON.stringify(msg));
+// The blue look of the app (components/ui.tsx and AstaBot).
+const C = { ink: "#14243d", violet: "#6b65eb", pale: "#e9eeff", coral: "#ff7a6b", cyan: "#7df3f5", mint: "#0eae96" };
+const tell = (msg) => (window.ReactNativeWebView ?? (window.parent !== window ? { postMessage: (m) => window.parent.postMessage(m, "*") } : null))?.postMessage(JSON.stringify(msg));
 const mat = (color, o = {}) => new MeshStandardMaterial({ color, roughness: 0.55, ...o });
 const glow = (color, o = {}) => new MeshBasicMaterial({ color, ...o });
 const mesh = (geo, material, x = 0, y = 0, z = 0, parent) => {
@@ -31,31 +32,31 @@ function makeRobot() {
   const root = new Group(), body = new Group(), head = new Group();
   root.add(body);
   body.add(head);
-  const shell = mat(C.cream, { roughness: 0.35 }), orange = mat(C.saffron, { roughness: 0.4 }), dark = mat("#17203f", { roughness: 0.25 }), metal = mat("#5b6a94", { roughness: 0.35, metalness: 0.4 });
+  const shell = mat(C.pale, { roughness: 0.35 }), trimming = mat(C.violet, { roughness: 0.4 }), dark = mat("#182344", { roughness: 0.25 }), metal = mat("#5b6a94", { roughness: 0.35, metalness: 0.4 });
 
-  mesh(turned([[0, -0.62], [0.2, -0.6], [0.42, -0.42], [0.54, -0.1], [0.5, 0.2], [0.34, 0.4], [0, 0.44]]), orange, 0, -0.55, 0, body);
+  mesh(turned([[0, -0.62], [0.2, -0.6], [0.42, -0.42], [0.54, -0.1], [0.5, 0.2], [0.34, 0.4], [0, 0.44]]), trimming, 0, -0.55, 0, body);
   mesh(new TorusGeometry(0.535, 0.035, 12, 48), shell, 0, -0.66, 0, body).rotation.x = Math.PI / 2;
-  const heart = ball(0.1, glow(C.teal), 0, -0.42, 0.45, body);
+  const heart = ball(0.1, glow(C.cyan), 0, -0.42, 0.45, body);
   heart.scale.z = 0.5;
   mesh(new CylinderGeometry(0.13, 0.16, 0.16, 20), metal, 0, -0.1, 0, body);
-  const jet = mesh(new CylinderGeometry(0.17, 0.04, 0.36, 24, 1, true), glow(C.teal, { transparent: true, opacity: 0.55, side: 2 }), 0, -1.34, 0, body);
+  const jet = mesh(new CylinderGeometry(0.17, 0.04, 0.36, 24, 1, true), glow(C.cyan, { transparent: true, opacity: 0.55, side: 2 }), 0, -1.34, 0, body);
 
   head.position.y = 0.46;
   mesh(new RoundedBoxGeometry(1.5, 1.08, 1.05, 6, 0.36), shell, 0, 0, 0, head);
   mesh(new RoundedBoxGeometry(1.2, 0.76, 0.2, 6, 0.1), dark, 0, -0.01, 0.46, head);
-  const eyes = [-0.27, 0.27].map((x) => mesh(new CapsuleGeometry(0.085, 0.1, 6, 16), glow(C.teal), x, 0.08, 0.565, head));
+  const eyes = [-0.27, 0.27].map((x) => mesh(new CapsuleGeometry(0.085, 0.1, 6, 16), glow(C.cyan), x, 0.08, 0.565, head));
   eyes.forEach((e) => (e.scale.z = 0.25));
-  const smiles = [-0.27, 0.27].map((x) => mesh(new TorusGeometry(0.1, 0.034, 10, 24, Math.PI), glow(C.teal), x, 0.04, 0.565, head));
-  const mouth = mesh(new CapsuleGeometry(0.035, 0.16, 6, 14), glow(C.teal), 0, -0.19, 0.565, head);
+  const smiles = [-0.27, 0.27].map((x) => mesh(new TorusGeometry(0.1, 0.034, 10, 24, Math.PI), glow(C.cyan), x, 0.04, 0.565, head));
+  const mouth = mesh(new CapsuleGeometry(0.035, 0.16, 6, 14), glow(C.cyan), 0, -0.19, 0.565, head);
   mouth.rotation.z = Math.PI / 2;
   const cheeks = [-0.44, 0.44].map((x) => mesh(new CircleGeometry(0.06, 20), glow("#ff8a7a", { transparent: true, opacity: 0.75 }), x, -0.12, 0.566, head));
   [-1, 1].forEach((s) => {
-    mesh(new CylinderGeometry(0.2, 0.2, 0.14, 28), orange, s * 0.78, 0, 0, head).rotation.z = Math.PI / 2;
+    mesh(new CylinderGeometry(0.2, 0.2, 0.14, 28), trimming, s * 0.78, 0, 0, head).rotation.z = Math.PI / 2;
     mesh(new CylinderGeometry(0.1, 0.1, 0.18, 24), metal, s * 0.79, 0, 0, head).rotation.z = Math.PI / 2;
   });
   mesh(new CylinderGeometry(0.025, 0.035, 0.26, 10), metal, 0, 0.64, 0, head);
-  const lamp = ball(0.095, glow(C.chilli), 0, 0.81, 0, head);
-  const rings = [0, 1].map(() => mesh(new TorusGeometry(1, 0.02, 8, 48), glow(C.saffron, { transparent: true, opacity: 0 }), 0, 0.46, -0.5, root));
+  const lamp = ball(0.095, glow(C.coral), 0, 0.81, 0, head);
+  const rings = [0, 1].map(() => mesh(new TorusGeometry(1, 0.02, 8, 48), glow(C.violet, { transparent: true, opacity: 0 }), 0, 0.46, -0.5, root));
 
   const arms = [-1, 1].map((s) => {
     const arm = new Group();
@@ -91,7 +92,7 @@ function makeRobot() {
     smiles.forEach((e) => (e.visible = happy));
     cheeks.forEach((c) => (c.visible = happy || talk));
     mouth.scale.set(1 + now.mouth * 2.6, 1 - now.mouth * 0.25, 1);
-    lamp.material.color.set(listen ? C.teal : think && Math.sin(t * 10) > 0 ? C.saffron : C.chilli);
+    lamp.material.color.set(listen ? C.cyan : think && Math.sin(t * 10) > 0 ? C.violet : C.coral);
     heart.scale.setScalar(1 + Math.max(0, Math.sin(t * 3.4)) * 0.14);
     jet.scale.y = 1 + Math.sin(t * 22) * 0.12;
     rings.forEach((r, i) => { const p = (t * 0.7 + i * 0.5) % 1; r.scale.setScalar(0.85 + p * 0.6); r.material.opacity = listen ? (1 - p) * 0.8 : 0; });
@@ -148,7 +149,7 @@ function makePerson({ skin, hair, cloth, trim, woman, seed, side }) {
     ball(0.5, H, 0, -0.02, -0.11, head).scale.set(1.04, 1.08, 0.9);
     ball(0.2, H, 0, 0.22, -0.6, head);
     mesh(new TorusGeometry(0.16, 0.05, 10, 24), mat("#fff3dc"), 0, 0.2, -0.52, head); // jasmine
-    ball(0.03, mat(C.chilli), 0, 0.2, 0.495, head); // bindi
+    ball(0.03, mat(C.coral), 0, 0.2, 0.495, head); // bindi
     [-1, 1].forEach((s) => { ball(0.04, gold, s * 0.53, -0.16, 0.03, head); mesh(new CylinderGeometry(0.02, 0.065, 0.08, 16), gold, s * 0.53, -0.24, 0.03, head); });
   } else {
     ball(0.5, H, 0, 0.03, -0.09, head).scale.set(1.04, 1.04, 0.9);
@@ -202,7 +203,7 @@ function glyph(text) {
   const c = document.createElement("canvas");
   c.width = c.height = 96;
   const g = c.getContext("2d");
-  g.fillStyle = C.cream; g.strokeStyle = C.ink; g.lineWidth = 6;
+  g.fillStyle = C.pale; g.strokeStyle = C.ink; g.lineWidth = 6;
   g.beginPath(); g.arc(48, 48, 42, 0, 7); g.fill(); g.stroke();
   g.fillStyle = C.ink; g.font = "bold 46px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
   g.fillText(text, 48, 51);
@@ -211,8 +212,8 @@ function glyph(text) {
 
 function makePeople() {
   const root = new Group();
-  const left = makePerson({ skin: "#b97a50", hair: "#1d1512", cloth: "#c93a5b", trim: "#f5a623", woman: true, seed: 0.3, side: -1 });
-  const right = makePerson({ skin: "#8f5a38", hair: "#17110f", cloth: "#2a5bb0", trim: "#f4efe4", woman: false, seed: 1.9, side: 1 });
+  const left = makePerson({ skin: "#b97a50", hair: "#1d1512", cloth: "#5a55d6", trim: "#a8f0dd", woman: true, seed: 0.3, side: -1 });
+  const right = makePerson({ skin: "#8f5a38", hair: "#17110f", cloth: "#0e8f80", trim: "#f4efe4", woman: false, seed: 1.9, side: 1 });
   left.root.position.set(-1.18, 0, 0);
   left.root.rotation.y = 0.62;
   right.root.position.set(1.18, 0.06, 0);
@@ -220,12 +221,12 @@ function makePeople() {
   root.add(left.root, right.root);
 
   // The tea table between them.
-  const wood = mat("#a5622c"), tea = mat("#b5713a"), glass = mat("#e9f3ef", { transparent: true, opacity: 0.55, roughness: 0.1 });
+  const wood = mat("#c3cef2"), tea = mat("#b5713a"), glass = mat("#e9f3ef", { transparent: true, opacity: 0.55, roughness: 0.1 });
   const table = mesh(new CylinderGeometry(0.95, 0.95, 0.09, 48), wood, 0, -0.98, 0.75, root);
-  mesh(new TorusGeometry(0.95, 0.045, 10, 60), mat("#7d451b"), 0, 0, 0, table).rotation.x = Math.PI / 2;
+  mesh(new TorusGeometry(0.95, 0.045, 10, 60), mat("#7c8bd0"), 0, 0, 0, table).rotation.x = Math.PI / 2;
   [-0.36, 0.36].forEach((x) => { mesh(new CylinderGeometry(0.1, 0.075, 0.2, 20), tea, x, 0.15, 0, table); mesh(new CylinderGeometry(0.125, 0.09, 0.3, 20), glass, x, 0.19, 0, table); });
   const steam = [0, 1, 2, 3].map((i) => ball(0.05, glow("#ffffff", { transparent: true, opacity: 0 }), i < 2 ? -0.36 : 0.36, -0.5, 0.75, root));
-  const bulbs = Array.from({ length: 9 }, (_, i) => { const x = (i - 4) * 0.72; return ball(0.06, glow([C.saffron, C.chilli, C.teal][i % 3]), x, 1.72 + x * x * 0.035, -0.9, root); });
+  const bulbs = Array.from({ length: 9 }, (_, i) => { const x = (i - 4) * 0.72; return ball(0.06, glow([C.violet, C.coral, C.cyan][i % 3]), x, 1.72 + x * x * 0.035, -0.9, root); });
 
   const letters = { ta: "அஆகதம", hi: "अआकतम", en: "Aabeh", auto: "?அAअ" };
   const cache = {};
@@ -269,8 +270,8 @@ function start() {
   }
   canvas.addEventListener("webglcontextlost", () => tell({ type: "unsupported" }));
   const scene = new Scene(), camera = new PerspectiveCamera(30, 1, 0.1, 50);
-  scene.add(new HemisphereLight("#fff6e6", "#b98d66", 2.1), new AmbientLight("#ffffff", 0.35));
-  const key = new DirectionalLight("#fff1d6", 2.4);
+  scene.add(new HemisphereLight("#f2f5ff", "#8f9ccb", 2.1), new AmbientLight("#ffffff", 0.35));
+  const key = new DirectionalLight("#ffffff", 2.4);
   key.position.set(2.5, 4, 5);
   const rim = new DirectionalLight(new Color("#8fb4ff"), 1.6);
   rim.position.set(-3, 2.5, -4);

@@ -8,15 +8,22 @@ interface Props {
   meetingId: string;
   segments: TranscriptSegment[];
   translationLanguage: string;
+  citation: {index: number} | null;
   activeIndex: number | null;
   onSeek: (ms: number) => void;
   onSegmentSaved: (seg: TranscriptSegment) => void;
 }
 
-export function TranscriptPanel({ meetingId, segments, translationLanguage, activeIndex, onSeek, onSegmentSaved }: Props) {
+export function TranscriptPanel({ meetingId, segments, translationLanguage, activeIndex, citation, onSeek, onSegmentSaved }: Props) {
   const [query, setQuery] = useState("");
   const [follow, setFollow] = useState(true);
   const activeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!citation) return;
+    setQuery("");
+    const frame = requestAnimationFrame(() => activeRef.current?.scrollIntoView({block:"nearest"}));
+    return () => cancelAnimationFrame(frame);
+  }, [citation]);
   const shown = searchSegments(segments, query);
   const hasTranslation = segments.some((s) => s.translated_text);
 
@@ -25,8 +32,8 @@ export function TranscriptPanel({ meetingId, segments, translationLanguage, acti
   }, [activeIndex, follow, query]);
 
   return (
-    <section className="card flex flex-col" aria-label="Transcript">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
+    <section className="flex flex-col" aria-label="Transcript">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line px-1 py-3">
         <h2 className="page-title text-[1.35rem]">Transcript</h2>
         <span className="text-xs text-muted">{segments.length} segments</span>
         <div className="flex-1" />
@@ -36,14 +43,14 @@ export function TranscriptPanel({ meetingId, segments, translationLanguage, acti
         <input className="field w-56 py-1.5" placeholder="Search transcript…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search transcript" />
       </div>
       {hasTranslation && (
-        <div className="hidden grid-cols-[84px_1fr_1fr] gap-4 border-b border-line px-5 py-2 text-xs font-semibold uppercase tracking-wide text-muted md:grid">
+        <div className="hidden grid-cols-[84px_1fr_1fr] gap-4 border-b border-line px-1 py-2 text-xs font-semibold uppercase tracking-wide text-muted md:grid">
           <span>Time</span>
           <span>Original</span>
           <span>Translation ({meetingLanguageName(translationLanguage)})</span>
         </div>
       )}
       <div className="max-h-[60vh] divide-y divide-line overflow-y-auto">
-        {shown.length === 0 && <p className="px-5 py-8 text-center text-sm text-muted">{query ? "No matches." : "No transcript yet."}</p>}
+        {shown.length === 0 && <p className="px-1 py-8 text-center text-sm text-muted">{query ? "No matches." : "No transcript yet."}</p>}
         {shown.map((seg) => (
           <SegmentRow
             key={seg.index}
@@ -93,7 +100,7 @@ function SegmentRow({
   }
 
   return (
-    <div ref={ref} className={`grid gap-2 px-5 py-3 text-sm md:gap-4 ${twoColumns ? "md:grid-cols-[84px_1fr_1fr]" : "md:grid-cols-[84px_1fr]"} ${active ? "bg-saffron/25" : ""}`}>
+    <div ref={ref} className={`grid gap-2 px-1 py-3 text-sm md:gap-4 ${twoColumns ? "md:grid-cols-[84px_1fr_1fr]" : "md:grid-cols-[84px_1fr]"} ${active ? "bg-saffron/25" : ""}`}>
       <button className="self-start text-left font-mono text-xs text-brand hover:underline" onClick={() => onSeek(seg.start_ms)} title="Play from here">
         {formatClock(seg.start_ms)}
         {seg.speaker && <span className="block font-sans text-muted">{seg.speaker}</span>}

@@ -140,3 +140,18 @@ def test_spelling_variants_are_the_same_name(a, b):
 def test_settings_are_saved(api, me):  # noqa: F811
     res = api.put("/api/preferences/", {"assistant_auto_call": True, "assistant_robot": False}, format="json").json()
     assert res["assistant_auto_call"] is True and res["assistant_robot"] is False
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("saved, said", [("ரவி", "ரவிக்கு"), ("குமார்", "குமாருக்கு"), ("அம்மா", "அம்மாவுக்கு"), ("ஆனந்தி", "ஆனந்தியை"), ("ரவி", "ரவி")])
+def test_tamil_contact_is_found_when_the_ai_keeps_the_case_ending(django_user_model, saved, said):
+    """Groq answers "ரவிக்கு" for the name; the phonebook has "ரவி"."""
+    from assistant import agent
+    from calls.models import Contact
+
+    me = django_user_model.objects.create_user("tamil_me", password="x-pass-123")
+    other = django_user_model.objects.create_user("zz9", password="x-pass-123")
+    Contact.objects.create(owner=me, user=other, name=saved, target="zz9", spoken_language="ta-IN", listen_language="ta-IN")
+    found = agent.find_contacts(me, "", said)
+    assert found and found[0][0] >= agent.STRONG
+    assert agent.find_contacts(me, "", "சுந்தரிக்கு") == []

@@ -6,7 +6,7 @@ import { Button, Card, Icon, IconBadge, Muted, Screen, Sticker, colors, fonts, t
 import { STAGES } from "../lib/pipeline";
 
 const STAGE_ICONS: IconName[] = ["mic-outline", "create-outline", "language-outline", "volume-high-outline"];
-const STAGE_TINTS = ["#fbe2a0", "#cfd6f1", "#f6cfc3", colors.saffron];
+const STAGE_TINTS = ["#e1e8ff", "#cdf3ea", "#ede4ff", "#ffe4d3"];
 const SAMPLES = [
   { say: "வணக்கம், எப்படி இருக்கீங்க?", heard: "नमस्ते, आप कैसे हैं?", route: "தமிழ் → हिन्दी" },
   { say: "मुझे कल सुबह मिलना है।", heard: "நாளை காலை நான் சந்திக்க வேண்டும்.", route: "हिन्दी → தமிழ்" },
@@ -14,7 +14,7 @@ const SAMPLES = [
 ];
 
 const STEPS: { icon: IconName; title: string; body: string }[] = [
-  { icon: "call-outline", title: "Save your mobile number", body: "Friends call you on it. Add it once in Settings." },
+  { icon: "call-outline", title: "Calls by number", body: "Verify your number by SMS in Settings when available. Friends can also call you by username." },
   { icon: "language-outline", title: "Pick your languages", body: "Choose what you speak and what you want to hear. They can differ." },
   { icon: "keypad-outline", title: "Dial a name or number", body: "Type a username or number, or tap a contact. Sync your phone contacts to find friends here." },
   { icon: "mic-outline", title: "Talk, then pause", body: "Say one sentence, pause for a breath, and the translation plays for them." },
@@ -50,7 +50,7 @@ function Demo() {
   return (
     <Card>
       <Text style={{ fontSize: 11, fontFamily: fonts.sansBold, color: colors.muted, letterSpacing: 1 }}>YOU SAY · {sample.route.split(" → ")[0]}</Text>
-      <View style={{ borderWidth: 2.5, borderColor: colors.ink, borderRadius: 16, backgroundColor: "#fff", padding: 12, marginTop: 6, marginBottom: 12, opacity: reduced || stage >= 0 ? 1 : 0.5 }}>
+      <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 16, backgroundColor: "#fff", padding: 12, marginTop: 6, marginBottom: 12, opacity: reduced || stage >= 0 ? 1 : 0.5 }}>
         <Text style={{ fontSize: 17, lineHeight: 26, fontFamily: fonts.sansBold, color: colors.ink }}>{sample.say}</Text>
       </View>
       <View style={{ flexDirection: "row", gap: 8, justifyContent: "center", marginBottom: 12 }} accessibilityLabel="Steps: listening, writing it down, translating, speaking">
@@ -64,8 +64,8 @@ function Demo() {
                   width: 46,
                   height: 46,
                   borderRadius: 14,
-                  borderWidth: 2.5,
-                  borderColor: colors.ink,
+                  borderWidth: 1,
+                  borderColor: colors.line,
                   alignItems: "center",
                   justifyContent: "center",
                   backgroundColor: on || done ? STAGE_TINTS[i] : colors.subtle,
@@ -81,7 +81,7 @@ function Demo() {
         })}
       </View>
       <Text style={{ fontSize: 11, fontFamily: fonts.sansBold, color: colors.muted, letterSpacing: 1 }}>THEY HEAR · {sample.route.split(" → ")[1]}</Text>
-      <View style={{ borderWidth: 2.5, borderColor: colors.ink, borderRadius: 16, backgroundColor: "#fff", padding: 12, marginTop: 6, opacity: heard ? 1 : 0.5 }}>
+      <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 16, backgroundColor: "#fff", padding: 12, marginTop: 6, opacity: heard ? 1 : 0.5 }}>
         <Text style={{ fontSize: 17, lineHeight: 26, fontFamily: fonts.sansBold, color: heard ? colors.ink : colors.muted }}>{heard ? sample.heard : "…"}</Text>
       </View>
       <Muted style={{ marginTop: 10, fontSize: 12 }}>Example sentences. Real timings vary with your internet.</Muted>
@@ -101,7 +101,7 @@ export default function HowItWorks() {
         <Text style={{ fontSize: 22, fontFamily: fonts.displayBlack, color: colors.ink, marginTop: 8, marginBottom: 10 }}>Your first call</Text>
         {STEPS.map((s, i) => (
           <Card key={s.title} style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
-            <IconBadge name={s.icon} tone="warn" />
+            <IconBadge name={s.icon} tone="brand" />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 16, fontFamily: fonts.sansBold, color: colors.ink }}>
                 {i + 1}. {s.title}
@@ -112,7 +112,7 @@ export default function HowItWorks() {
         ))}
 
         <Text style={{ fontSize: 22, fontFamily: fonts.displayBlack, color: colors.ink, marginTop: 8, marginBottom: 10 }}>Faster, clearer translation</Text>
-        <Sticker bg="#fbe2a0" style={{ padding: 14, gap: 8 }} outer={{ marginBottom: 16 }}>
+        <Sticker bg={colors.brandSoft} style={{ padding: 14, gap: 8 }} outer={{ marginBottom: 16 }}>
           {TIPS.map((t) => (
             <View key={t} style={{ flexDirection: "row", gap: 8 }}>
               <Text style={{ color: colors.ink }}>•</Text>

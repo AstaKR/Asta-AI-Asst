@@ -1,5 +1,24 @@
 # Test report
 
+## Latest automated run: 2026-12-26, branch `join-blue-design`
+
+| Suite | Result |
+|---|---|
+| Backend | **359 passed** |
+| Worker | **86 passed** |
+| Backup tool | passed |
+| Migration check | no missing migrations |
+| Web: type check, tests, build | clean, **83 passed**, built |
+| Mobile: type check, lint | clean |
+
+Third-party services were mocked. No real call, SMS, push or paid AI request was made. In a browser, with a
+throwaway database: the 3D robot and Translate scenes and the web landing, Home, Dial and Summary pages looked right. The
+mobile screens were not opened on a phone. The web robot was tried with made-up AI answers and a simulated microphone, not a
+real AI key or real speech.
+Everything below is the October record, kept for its real-server and real-Sarvam measurements.
+
+## October 2026
+
 Environment: Windows 11 Pro, Python 3.14.7, Node 24.21, LiveKit server 1.13.10 (`--dev`, localhost),
 livekit 1.1.20 / livekit-agents 1.8.8, Django 6.1.2, React 19.2, Vite 7.1. Date: 2026-10-21.
 

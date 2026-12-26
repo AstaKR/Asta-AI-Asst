@@ -153,7 +153,7 @@ class _QuickView(APIView):
         except BudgetExceeded as exc:
             return Response({"detail": str(exc), "code": "budget"}, status=429)
         except ProviderError as exc:
-            log.warning("quick translation provider error: %s", exc)
+            log.warning("quick translation provider error")
             return Response({"detail": str(exc), "code": "provider"}, status=502)
 
 

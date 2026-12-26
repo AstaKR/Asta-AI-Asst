@@ -116,7 +116,7 @@ def _owner_for(attrs: dict[str, str]):
             pass
     forwarded = numbers.extract_number(attrs.get(settings.PHONE_FORWARDED_FROM_ATTRIBUTE, ""))
     if forwarded:
-        phone = PhoneNumber.objects.select_related("user").filter(number=forwarded).first()
+        phone = PhoneNumber.verified().select_related("user").filter(number=forwarded).first()
         if phone:
             return phone.user, called
     return None, called

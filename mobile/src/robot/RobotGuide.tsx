@@ -112,8 +112,9 @@ function Floating() {
             // Next to the robot; at the top while it points, so what it points at stays in view.
             ...(point ? { top: bounds.top } : home.y > height / 2 ? { bottom: height - home.y + 8 } : { top: home.y + H + 8 }),
             backgroundColor: colors.surface,
-            borderWidth: 2.5,
-            borderColor: colors.ink,
+            borderWidth: 1,
+            borderColor: colors.line,
+            boxShadow: "0 6px 20px rgba(20, 36, 61, 0.16)",
             borderRadius: 20,
             padding: 14,
             gap: 8,

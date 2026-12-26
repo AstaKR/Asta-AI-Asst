@@ -33,7 +33,7 @@ export default function MeetingDetailScreen() {
   const [config, setConfig] = useState<MeetingConfig | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<"transcript" | "notes">("transcript");
+  const [tab, setTab] = useState<"transcript" | "notes" | null>(null);
   const [summaryPending, setSummaryPending] = useState(false);
   const [busy, setBusy] = useState("");
   const [editing, setEditing] = useState<TranscriptSegment | null>(null);
@@ -43,6 +43,7 @@ export default function MeetingDetailScreen() {
     try {
       const m = await meetingsApi.get(id);
       setMeeting(m);
+      setTab(previous => previous ?? (m.summary ? "notes" : "transcript"));
       if (m.summary_generated_at !== stamp.current || m.summary_error) setSummaryPending(false);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 404 ? "Meeting not found." : "Could not load the meeting.");
@@ -178,7 +179,7 @@ export default function MeetingDetailScreen() {
             onToggle={(itemId, done) =>
               void run("Update", async () => {
                 const item = await meetingsApi.updateActionItem(meeting.id, itemId, { done });
-                setMeeting({ ...meeting, action_items: meeting.action_items.map((a) => (a.id === item.id ? item : a)) });
+                setMeeting(prev => prev && ({ ...prev, action_items: prev.action_items.map(a => a.id === item.id ? item : a) }));
               })
             }
             onExport={(kind) =>
@@ -218,7 +219,7 @@ export default function MeetingDetailScreen() {
           <Pressable
             onPress={() => seek(s.start_ms)}
             onLongPress={() => setEditing(s)}
-            style={[styles.card, { marginBottom: 8, padding: 12 }, s.index === active && { backgroundColor: colors.brandSoft, borderColor: colors.brand }]}
+            style={[{ borderBottomWidth: 1, borderBottomColor: colors.line, padding: 12 }, s.index === active && { backgroundColor: colors.brandSoft, borderColor: colors.brand }]}
             accessibilityHint="Tap to play from here, long-press to correct"
           >
             <Text style={{ fontSize: 12, fontWeight: "700", color: colors.brand }}>
@@ -307,7 +308,7 @@ function NotesTab(props: {
         <Pressable
           key={l.code}
           onPress={() => onPick(l.code)}
-          style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 2, borderColor: value === l.code ? colors.ink : colors.line, backgroundColor: value === l.code ? colors.saffron : colors.surface }}
+          style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: value === l.code ? colors.brand : colors.line, backgroundColor: value === l.code ? colors.brandSoft : colors.surface }}
         >
           <Text style={{ fontWeight: "600", color: value === l.code ? colors.brand : colors.ink }}>{l.name}</Text>
         </Pressable>
@@ -333,7 +334,7 @@ function NotesTab(props: {
       <Card>
         <Text style={styles.label}>AI meeting notes</Text>
         {!config?.summaries_enabled ? (
-          <Muted>AI notes are not configured on the server (ANTHROPIC_API_KEY). Transcripts and exports still work.</Muted>
+          <Muted>AI notes are unavailable. Transcripts and exports still work.</Muted>
         ) : (
           <>
             {langChips(lang, setLang)}
@@ -353,10 +354,10 @@ function NotesTab(props: {
             {list("Key discussion points", notes.key_points)}
             {list("Decisions", notes.decisions, "No explicit decisions.")}
             <View style={{ marginTop: 14 }}>
-              <Text style={[styles.label, { color: colors.muted, fontSize: 12, textTransform: "uppercase" }]}>Action items</Text>
+              <Text style={[styles.label, { color: colors.muted, fontSize: 12, textTransform: "uppercase" }]}>Action items · {meeting.action_items.filter(item => item.done).length} of {meeting.action_items.length} done</Text>
               {meeting.action_items.length === 0 ? <Muted>None stated.</Muted> : null}
               {meeting.action_items.map((a) => (
-                <Pressable key={a.id} onPress={() => props.onToggle(a.id, !a.done)} style={{ flexDirection: "row", gap: 10, paddingVertical: 6 }} accessibilityRole="checkbox" accessibilityState={{ checked: a.done }}>
+                <Pressable key={a.id} onPress={() => props.onToggle(a.id, !a.done)} style={{ flexDirection: "row", gap: 10, paddingVertical: 10, minHeight:44 }} disabled={props.busy === "Update"} accessibilityRole="checkbox" accessibilityState={{ checked: a.done }}>
                   <Icon name={a.done ? "checkbox" : "square-outline"} size={22} color={a.done ? colors.accent : colors.muted} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: a.done ? colors.muted : colors.ink, textDecorationLine: a.done ? "line-through" : "none" }}>{a.text}</Text>

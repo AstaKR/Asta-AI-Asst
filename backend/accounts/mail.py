@@ -50,6 +50,22 @@ def key(purpose: str, email: str) -> str:
     return f"{purpose}:{email}"
 
 
+def pending_verification(user):
+    from .models import OTPChallenge
+
+    now = timezone.now()
+    row = OTPChallenge.objects.filter(owner=user, target__startswith=VERIFY + ":", consumed=False,
+                                      expires_at__gt=now).first()
+    if not row:
+        return None
+    email = row.target.split(":", 1)[1]
+    return {
+        "email": email, "sent_to": mask_email(email),
+        "expires_in": max(0, int((row.expires_at - now).total_seconds())),
+        "resend_in": max(0, settings.OTP_RESEND_SECONDS - int((now - row.created_at).total_seconds())),
+    }
+
+
 def generate_code() -> str:
     return f"{secrets.randbelow(10**settings.OTP_LENGTH):0{settings.OTP_LENGTH}d}"
 

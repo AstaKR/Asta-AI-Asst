@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createTurnDetector, levelDb } from "./vad";
+import { createTurnDetector, IDLE_RESTART_MS, levelDb } from "./vad";
 
 /** Feeds `ms` of a constant level in 50 ms steps; returns the events that fired. */
 function feed(d: ReturnType<typeof createTurnDetector>, level: number, ms: number, clock: { t: number }) {
@@ -48,6 +48,18 @@ describe("createTurnDetector", () => {
     expect(d.threshold).toBeGreaterThan(-40);
     expect(feed(d, -40, 2000, clock)).toEqual([]);
     expect(feed(d, -15, 800, clock)).toEqual(["start"]);
+  });
+
+  it("keeps the first syllable at an idle rollover and stays within the upload limit", () => {
+    const d = createTurnDetector();
+    const clock = { t: 0 };
+    feed(d, -65, IDLE_RESTART_MS - 50, clock);
+    expect(d.idle).toBe(true);
+    feed(d, -20, 50, clock);
+    expect(d.idle).toBe(false);
+    expect(feed(d, -20, 25000, clock)).toEqual(["start", "end"]);
+    expect(clock.t).toBeLessThan(30000);
+    expect(d.idle).toBe(true);
   });
 
   it("ends a turn that runs too long", () => {

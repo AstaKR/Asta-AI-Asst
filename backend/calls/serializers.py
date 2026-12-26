@@ -88,9 +88,8 @@ class RoomSerializer(serializers.ModelSerializer):
         call = getattr(obj, "direct_call", None)
         if call is None:
             return None
-        from accounts.models import get_preference
-
-        return {"id": str(call.id), "status": call.status, "callee_name": get_preference(call.callee).display_name or call.callee.username}
+        preference = getattr(call.callee, "language_preference", None)
+        return {"id": str(call.id), "status": call.status, "callee_name": getattr(preference, "display_name", "") or call.callee.username}
 
 
 class RoomPreviewSerializer(serializers.ModelSerializer):

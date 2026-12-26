@@ -93,6 +93,34 @@ def test_register_login_me_flow():
 
 
 @pytest.mark.django_db
+def test_web_login_through_https_proxy_and_session_refresh(settings):
+    settings.ALLOWED_HOSTS = ["app.example.org"]
+    settings.CSRF_TRUSTED_ORIGINS = ["https://app.example.org"]
+    settings.SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    settings.SECURE_SSL_REDIRECT = True
+    settings.CSRF_COOKIE_SECURE = settings.SESSION_COOKIE_SECURE = True
+    user = User.objects.create_user(username="web_session", password=PASSWORD)
+    client = APIClient(enforce_csrf_checks=True)
+    client.credentials(HTTP_HOST="app.example.org", HTTP_ORIGIN="https://app.example.org", HTTP_X_FORWARDED_PROTO="https")
+    bootstrap = client.get("/api/auth/csrf/")
+    assert bootstrap.status_code == 200
+    assert bootstrap.cookies["csrftoken"]["secure"]
+    response = client.post(
+        "/api/auth/login/", {"username": user.username, "password": PASSWORD}, format="json",
+        HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
+    )
+    assert response.status_code == 200
+    assert response.cookies["sessionid"]["secure"]
+    assert client.get("/api/auth/me/").json()["username"] == user.username
+    headers = {"HTTP_X_CSRFTOKEN": client.cookies["csrftoken"].value}
+    saved = client.put("/api/preferences/", {"display_name": "Priya"}, format="json", **headers)
+    assert saved.status_code == 200
+    assert client.get("/api/auth/me/").json()["preferences"]["display_name"] == "Priya"
+    assert client.post("/api/auth/logout/", **headers).status_code == 204
+    assert client.get("/api/auth/me/").status_code == 403
+
+
+@pytest.mark.django_db
 def test_register_rejects_weak_password():
     res = APIClient().post("/api/auth/register/", {"username": "weakling", "password": "12345678", "email": "w@example.com", "phone": "9000000002"}, format="json")
     assert res.status_code == 400

@@ -11,29 +11,41 @@ Person B speaks Hindi ─► STT (hi) ─► translate hi→ta ─► TTS (ta) �
 > **Scope:** calls happen *inside this app* (browser, WebRTC via LiveKit). It does **not** translate ordinary
 > SIM/cellular calls or WhatsApp calls — those need separate telephony integration and feasibility work.
 
-## Status at a glance
+> Exception: the optional telephony bridge can carry ordinary calls, but it needs a paid SIP line and is not live
+> ([docs/TELEPHONY.md](docs/TELEPHONY.md)).
+
+## Status at a glance (2026-12-26)
+
+The branch `join-blue-design` joins the live version (3D robot, Groq, "I speak / I hear") with the blue design,
+SMS-verified numbers, monitoring and paired backups. It is **not live yet**: <https://astatalk.live> runs `main`.
+What differs: [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md).
 
 | Area | State |
 |---|---|
-| Django API (accounts, phone linking, password reset, rooms, tokens, limits, usage, meetings) | Implemented, 213 automated tests passing |
-| **Meeting Assistant** (record / upload / live translate, timestamped transcripts, translation, AI notes, search, exports) | **Verified with real Sarvam** for upload and live paths (`scripts/integration_meeting_test.py`); AI notes mock-tested only — needs `ANTHROPIC_API_KEY`. See [docs/MEETINGS.md](docs/MEETINGS.md) |
-| Two-person WebRTC call through LiveKit | **Verified** on a real local LiveKit server (`scripts/integration_call_test.py`) |
-| Translation worker routing / per-listener track isolation | **Verified** on a real LiveKit server with a test-only tone provider (`scripts/integration_routing_test.py`) |
-| Worker pipeline logic (direction, echo guard, limits, timeouts, reconnects, live meetings) | 59 automated tests passing (mocked provider) |
-| Sarvam AI integration (STT, translate, TTS) | **Verified with real credentials** in both directions (`scripts/sarvam_smoke_test.py`, synthetic speech input) |
-| Real Tamil↔Hindi voice call between two people | **Not yet verified** — needs a Sarvam key and the manual two-browser test below |
-| Measured latency with real AI | Provider pipeline: speech end → first translated audio **2.3 s (ta→hi) / 3.4 s (hi→ta)**; in-call numbers pending ([docs/TEST_REPORT.md](docs/TEST_REPORT.md)) |
+| Backend API | 364 tests pass |
+| Translation worker | 86 tests pass (mocked provider) |
+| Web app | 83 tests pass; type check and build clean |
+| Android app | Type check and lint clean; no automated tests |
+| Calls, routing and per-listener audio on a real LiveKit server | Verified in October ([docs/TEST_REPORT.md](docs/TEST_REPORT.md)) |
+| Sarvam speech, translation and voice | Verified with a real key: speech end to first translated audio 2.3 s (ta→hi), 3.4 s (hi→ta), synthetic speech |
+| Meetings (upload and live) | Verified with real Sarvam in October; Gemini transcription and notes are the default now ([docs/MEETINGS.md](docs/MEETINGS.md)) |
+| Real call between two people on two phones, with measured delay | **No recorded result yet** |
+| SMS verification, push ringing with the app closed, calls to phone numbers, Razorpay | Coded, **not verified for real**; each needs an outside account |
 
-Full checklist: [docs/CHECKLIST.md](docs/CHECKLIST.md).
+Release gates: [docs/LAUNCH_AUDIT.md](docs/LAUNCH_AUDIT.md). Checklist: [docs/CHECKLIST.md](docs/CHECKLIST.md).
 
 ## Repository layout
 
 ```
-backend/              Django + DRF API (accounts, calls, meetings), SQLite for dev / PostgreSQL for prod
+backend/              Django + DRF API. Apps: accounts, calls (rooms, direct calls, contacts), meetings, quick,
+                      assistant, telephony, billing, business (counters), integrations (API keys), adminpanel
 frontend/             React + TypeScript + Vite + Tailwind + LiveKit components
+mobile/               Android app: Expo SDK 58 / React Native (see mobile/README.md)
 translation_worker/   LiveKit Agents worker: routing, pipeline, providers/ (sarvam.py), tests/
-scripts/              setup.ps1, integration tests, Sarvam smoke test
-docs/                 API, provider evaluation, test report, production readiness, checklist
+deploy/               Docker Compose, Caddy, backups and recovery
+windows_server/       one-installer office server for a Windows PC
+scripts/              setup.ps1, dev.ps1, integration tests, Sarvam smoke test
+docs/                 see Documentation below
 tools/livekit/        local LiveKit server binary (git-ignored, downloaded separately)
 ```
 
@@ -70,7 +82,13 @@ Copy-Item .env.example .env      # then fill in the values
 .\.venv\Scripts\python backend\manage.py migrate
 ```
 
-## Run (five terminals, from the repo root)
+## Run
+
+Shortest way: `.\scripts\dev.ps1` updates the database and starts the API on 8010 and the website on 5173. It expects
+`BACKEND_INTERNAL_URL=http://127.0.0.1:8010` in `.env`. Add `-WithTranslationWorker` for translated calls (LiveKit must
+be running or be a cloud project). Meetings also need the job runner (5 below).
+
+By hand, five terminals from the repo root. After pulling new code run `manage.py migrate` first.
 
 ```powershell
 # 1. LiveKit server (local dev mode; API key "devkey", secret "secret")
@@ -89,7 +107,8 @@ npm --prefix frontend run dev
 .\.venv\Scripts\python backend\manage.py process_meetings
 ```
 
-AI meeting notes need `ANTHROPIC_API_KEY` in `.env`.
+Meeting transcription and notes use Gemini by default (`GEMINI_API_KEY`). The assistant and photo translate use Claude
+(`ANTHROPIC_API_KEY`) or Groq (`GROQ_API_KEY`). Keys can also be set in Admin → API keys.
 
 Open <http://localhost:5173>. The port in terminal 2 must match `BACKEND_INTERNAL_URL` in `.env`
 (the Vite dev server proxies `/api` there, and the worker reports usage there).
@@ -144,7 +163,7 @@ All automated tests mock third-party APIs and spend no credits.
 
 ### Manual two-browser test (real translation — required before claiming it works)
 
-1. Start all four processes with `SARVAM_API_KEY` set; run `scripts\sarvam_smoke_test.py` first.
+1. Start the first four processes with `SARVAM_API_KEY` set; run `scripts\sarvam_smoke_test.py` first.
 2. Browser 1 (e.g. Chrome): register user A, start a call in Tamil. Browser 2 (Edge or a Chrome incognito window):
    register user B, join with the code in Hindi. Use **headphones** on at least one side, or two devices.
 3. A says a Tamil sentence and stops. Check: B hears Hindi speech; B's subtitles show Tamil original + Hindi; A's
@@ -166,16 +185,27 @@ All settings are environment variables — see [.env.example](.env.example) for 
 | `MAX_CALL_DURATION_SECONDS` | Hard per-call limit (worker ends the room, backend refuses new tokens) |
 | `DAILY_*_LIMIT`, `PER_CALL_*_LIMIT` | Usage caps; when hit, translation stops and calls fall back to original voices |
 | `LOCAL_SPEECH_GATE` | Don't stream silence to the (per-second billed) STT API |
-| `MEETING_STT_ENGINE` | `sarvam` (paid per audio second) |
-| `ANTHROPIC_API_KEY`, `SUMMARY_MODEL` | AI meeting notes (Claude); empty key = notes off, no charges |
+| `MEETING_STT_ENGINE` | `gemini` (default, speaker labels) or `sarvam` (paid per audio second) |
+| `GEMINI_API_KEY`, `SUMMARY_PROVIDER` | Meeting transcription and notes. `SUMMARY_PROVIDER` is `gemini` (default), `anthropic` or `none` |
+| `ANTHROPIC_API_KEY`, `ASSISTANT_MODEL` | Assistant and photo translate with Claude |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_VISION_MODEL` | Assistant and photos with Groq, used when there is no Anthropic key |
+| `TWILIO_*`, `SMS_*` | SMS check of mobile numbers. Blank = calling by username only ([docs/PHONE_VERIFICATION.md](docs/PHONE_VERIFICATION.md)) |
 | `MEETING_MAX_UPLOAD_MB`, `MEETING_MAX_DURATION_SECONDS` | Upload limits (default 200 MB, 2 h) |
 | `INTERRUPT_ON_LISTENER_SPEECH` | Stop playing a translation to someone when they start speaking (default off: no content loss) |
 
 ## Documentation
 
+- [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md) — **start here**: what exists, what is live, risks, next steps
+- [docs/LAUNCH_AUDIT.md](docs/LAUNCH_AUDIT.md) — what must pass before a public launch
 - [docs/API.md](docs/API.md) — REST API reference
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components, audio routing, feedback-loop prevention, latency design
 - [docs/PROVIDER_EVALUATION.md](docs/PROVIDER_EVALUATION.md) — Sarvam API research, trade-offs, alternatives
 - [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) — known limitations, security/privacy, costs, production checklist
 - [docs/TEST_REPORT.md](docs/TEST_REPORT.md) — what was tested, measured results, what remains unverified
 - [docs/MEETINGS.md](docs/MEETINGS.md) — Meeting Assistant: features, audio sources, architecture, AI-notes safety, costs, API
+- [docs/DIALER_RECORDING.md](docs/DIALER_RECORDING.md) — app-to-app calls, call recording, face to face
+- [docs/PHONE_VERIFICATION.md](docs/PHONE_VERIFICATION.md) — SMS-verified mobile numbers
+- [docs/TELEPHONY.md](docs/TELEPHONY.md) — ordinary phone calls through a SIP line
+- [docs/COUNTER_PILOT_GUIDE.md](docs/COUNTER_PILOT_GUIDE.md) — shop-counter tablet pilot
+- [docs/AWS_DEPLOY.md](docs/AWS_DEPLOY.md), [deploy/README.md](deploy/README.md), [deploy/RECOVERY.md](deploy/RECOVERY.md) — server set-up, updates, backups
+- [mobile/README.md](mobile/README.md) — Android app

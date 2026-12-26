@@ -7,14 +7,22 @@ Android first; the code also targets iPhone (needs an Apple developer account an
 | | |
 |---|---|
 | TypeScript typecheck, `expo-doctor` (20/20), Android JS bundle export | Passing |
-| Running on a real phone | **Not yet tested** — this PC has no Android SDK; build with EAS (below) |
+| Running on a real phone | Test APKs are built with EAS (below); there is no recorded phone test result yet |
 | Email codes (confirm email, forgot password) | Works with the console backend in development (the code appears in the backend log). Real users need SMTP settings on the server |
 | Translating normal phone calls (call forwarding) | Screen and forwarding codes are ready; works once the telephony line is connected (`PHONE_FORWARDING_NUMBER`) |
-| Background calls / ringing incoming calls | Not yet (needs a foreground service + push notifications — later step) |
+| Ringing with the app closed | Push code is in the app and server; it needs `google-services.json` (Firebase) and a new build |
+
+## Which version
+
+This is the joined version: the blue look, the 3D robot that acts on requests, the 3D Translate screen, Groq, and
+"I speak / I hear" when answering a call. The live release is still the older one (`docs/PROJECT_ANALYSIS.md`).
+
+The 3D scenes are drawn from `scene/scene.mjs`. After changing it run `npm run build:scene`, which writes `src/scene/html.ts` and
+the website's copy, `../frontend/src/scene/scene.html`.
 
 ## Screens
 
-Sign in with mobile number + OTP → Home (choose language, start call, join by code, recent calls) → Call
+Sign in with username and password → Home (choose language, start call, join by code, recent calls) → Call
 (subtitles, mute, speaker/earpiece, end) → Summary. Also *Translate my phone calls* (call-forwarding guide) and
 *Settings* (name, language, original-voice level, subtitles, usage, sign out).
 
@@ -37,7 +45,7 @@ is stored on the server except usage numbers. Uses the same native modules as Me
 the answer language, hold the mic to dictate, tap *Listen* to hear an answer (Sarvam voice) or *Copy*. The
 conversation stays on the phone. **Photo translate**: take a photo or choose an image (signs, menus, letters,
 screenshots), crop it, and get the text line by line with its translation. Both need `ANTHROPIC_API_KEY` on
-the server; photos use `expo-image-picker` / `expo-image-manipulator` (native — included in the next build).
+the server (or `GROQ_API_KEY`); photos use `expo-image-picker` / `expo-image-manipulator` (native — included in the next build).
 
 **Meetings** (Home → *Meetings & recordings*):
 - History: search titles/transcripts/notes, filter by language or status, pull to refresh.
@@ -45,7 +53,7 @@ the server; photos use `expo-image-picker` / `expo-image-manipulator` (native �
   transcript, not the audio), *Record* (phone microphone, pause/resume, mono 64 kbps .m4a, uploaded for
   transcription), *Upload* (pick an audio file). Recording requires the consent switch.
 - Detail: audio player with ±10 s, transcript (tap a line to play from there, long-press to correct it),
-  translate into another language, AI notes with action items (when `ANTHROPIC_API_KEY` is set on the server),
+  translate into another language, AI notes with action items (when the server has a `GEMINI_API_KEY`),
   TXT / Word export via the share sheet, delete. PDF stays in the web app's print view.
 
 Meetings use `expo-audio`, `expo-document-picker`, `expo-file-system` and `expo-sharing` — native modules, so a
