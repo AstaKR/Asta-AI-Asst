@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { ApiError, adminApi } from "../../api";
 import { ErrorBanner, Layout, PageHeader } from "../../components/Layout";
+import { PaymentsTable } from "../../components/admin/PaymentsTable";
 import type { Plan } from "../../types";
 
 const NUMBERS: { key: keyof Plan; label: string; unit: string }[] = [
@@ -32,6 +33,7 @@ export function AdminPlansPage() {
           <PlanCard key={p.code} plan={p} onSaved={(np) => setPlans((ps) => ps.map((x) => (x.code === np.code ? np : x)))} onError={setError} />
         ))}
       </div>
+      <PaymentsTable />
     </Layout>
   );
 }

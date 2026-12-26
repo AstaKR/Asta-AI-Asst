@@ -22,6 +22,9 @@ PROVIDER_KEYS: dict[str, tuple[str, str, str]] = {
     "groq_api_key": ("Groq — assistant and photo translate when there is no Anthropic key", "GROQ_API_KEY", "gsk_"),
     "gemini_api_key": ("Google Gemini — meeting transcripts, notes and recall", "GEMINI_API_KEY", ""),
     "sarvam_api_key": ("Sarvam AI — speech recognition, translation, voice", "SARVAM_API_KEY", ""),
+    "razorpay_key_id": ("Razorpay key ID — plan payments (rzp_test_… for testing, rzp_live_… for real money)", "RAZORPAY_KEY_ID", "rzp_"),
+    "razorpay_key_secret": ("Razorpay key secret — goes with the key ID", "RAZORPAY_KEY_SECRET", ""),
+    "razorpay_webhook_secret": ("Razorpay webhook secret — the one you typed when adding the webhook", "RAZORPAY_WEBHOOK_SECRET", ""),
 }
 _CACHE_SECONDS = 30
 _cache: dict[str, tuple[float, str]] = {}
@@ -99,6 +102,8 @@ def status(name: str) -> KeyStatus:
 def validate(name: str, value: str) -> str | None:
     value = value.strip()
     prefix = PROVIDER_KEYS[name][2]
+    if name == "razorpay_webhook_secret" and len(value) < 20:
+        return "Use a webhook secret of at least 20 characters, the same one in Razorpay and here."
     if len(value) < 20 or len(value) > 300 or any(c.isspace() for c in value):
         return "That does not look like an API key."
     if prefix and not value.startswith(prefix):

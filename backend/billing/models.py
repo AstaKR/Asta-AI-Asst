@@ -3,7 +3,7 @@ from django.db import models
 
 
 class Plan(models.Model):
-    """A subscription tier with per-user limits. Payments are not connected yet: admins assign plans."""
+    """A subscription tier with per-user limits. Users buy 30 days at a time (payments.py) or an admin assigns one."""
 
     code = models.SlugField(max_length=30, unique=True)
     name = models.CharField(max_length=60)
@@ -36,3 +36,30 @@ class Subscription(models.Model):
     expires_at = models.DateTimeField(null=True, blank=True)
     note = models.CharField(max_length=200, blank=True)
     assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+
+class Payment(models.Model):
+    """One purchase of a plan through a Razorpay payment link. Rows are kept as the payment record."""
+
+    class Status(models.TextChoices):
+        CREATED = "created", "Not paid"
+        PAID = "paid", "Paid"
+        CLOSED = "closed", "Expired or cancelled"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="plan_payments")
+    plan = models.ForeignKey(Plan, on_delete=models.PROTECT, related_name="payments")
+    amount_inr = models.PositiveIntegerField(help_text="Price at the time of purchase")
+    days = models.PositiveSmallIntegerField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.CREATED)
+    test = models.BooleanField(default=False, help_text="Razorpay test mode: no real money")
+    reference = models.CharField(max_length=40, unique=True)
+    link_id = models.CharField(max_length=40, unique=True)
+    url = models.URLField()
+    payment_id = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    access_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "status"])]

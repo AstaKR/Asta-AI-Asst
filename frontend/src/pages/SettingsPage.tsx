@@ -1,14 +1,15 @@
 import { useEmailCode } from "../lib/useEmailCode";
 import { useEffect, useState } from "react";
 
-import { ApiError, api, planApi, type LanguageSelection } from "../api";
+import { ApiError, api, type LanguageSelection } from "../api";
 import { Link, useLocation } from "react-router-dom";
 import { UserPlusIcon, GlobeIcon, ShieldIcon, ChartIcon, MoonIcon, SunIcon } from "../components/Icons";
 import { useAuth } from "../auth";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { Meter } from "../components/admin/Stats";
+import { PlanCard } from "../components/PlanCard";
 import { ErrorBanner, Layout, applyTheme, useTheme } from "../components/Layout";
-import type { MyPlan, UsageSummary } from "../types";
+import type { UsageSummary } from "../types";
 
 const sections = [
   {id:"account", label:"Profile", icon:UserPlusIcon},
@@ -409,32 +410,3 @@ function PhoneCard() {
   );
 }
 
-function PlanCard() {
-  const [data, setData] = useState<MyPlan | null>(null);
-  useEffect(() => {
-    planApi.mine().then(setData).catch(() => undefined);
-  }, []);
-  if (!data?.plan) return null;
-  const { plan, usage } = data;
-  return (
-    <section className="pb-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="eyebrow">Your plan</p>
-          <h2 className="page-title mt-1 text-[1.35rem]">
-            {plan.name} <span className="text-sm font-normal text-muted">· ₹{plan.price_inr_month}/month</span>
-          </h2>
-          {plan.description && <p className="text-sm text-muted">{plan.description}</p>}
-        </div>
-        {data.unlimited && <span className="chip bg-brand-soft text-brand">Administrator — no limits</span>}
-      </div>
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
-        <Meter label="Call minutes today" used={usage.call_minutes_today} limit={plan.daily_call_minutes} unit="min" />
-        <Meter label="Assistant today" used={usage.assistant_requests_today} limit={plan.daily_assistant_requests} unit="requests" />
-        <Meter label="Meetings this month" used={usage.meeting_minutes_this_month} limit={plan.monthly_meeting_minutes} unit="min" />
-        {plan.phone_calls && <Meter label="Phone calls today" used={usage.phone_calls_today} limit={plan.daily_phone_calls} unit="calls" />}
-      </div>
-      {!data.payments && data.plans.length > 1 && <p className="mt-4 text-xs text-muted">To change plan, contact your administrator.</p>}
-    </section>
-  );
-}

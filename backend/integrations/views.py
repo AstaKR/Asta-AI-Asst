@@ -123,6 +123,19 @@ def test_key(name: str, value: str) -> tuple[bool, str]:
                 return False, "Groq rejected the key."
             resp.raise_for_status()
             return True, "Groq accepted the key."
+        if name == "razorpay_webhook_secret":
+            return True, "Saved. It can only be proven when Razorpay sends its first webhook."
+        if name in ("razorpay_key_id", "razorpay_key_secret"):
+            import httpx
+
+            pair = (secrets.get("razorpay_key_id"), secrets.get("razorpay_key_secret"))
+            if not all(pair):
+                return False, "Add both the key ID and the key secret first."
+            resp = httpx.get("https://api.razorpay.com/v1/payments", params={"count": 1}, auth=pair, timeout=20.0)
+            if resp.status_code in (400, 401, 403):
+                return False, "Razorpay rejected this key ID and secret."
+            resp.raise_for_status()
+            return True, "Razorpay accepted the keys" + (" (test mode, no real money)." if pair[0].startswith("rzp_test_") else ".")
         if name == "gemini_api_key":
             import httpx
 

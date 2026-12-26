@@ -10,6 +10,7 @@ import type {
   MyPlan,
   Paginated,
   Plan,
+  PlanPayment,
   Preferences,
   Contact,
   DirectCall,
@@ -284,6 +285,9 @@ export function isMemberView(room: Room | RoomPreview): room is Room {
 
 export const planApi = {
   mine: () => request<MyPlan>("/me/plan/"),
+  checkout: (plan: string) => request<{ url: string }>("/me/plan/checkout/", "POST", { plan }),
+  /** Ask the server to look at Razorpay now; `paid` is true for some minutes after a payment came in. */
+  check: () => request<MyPlan & { paid: boolean }>("/me/plan/check/", "POST"),
 };
 
 export interface Monitoring {
@@ -305,6 +309,7 @@ export const adminApi = {
   user: (id: number) => request<AdminUser>(`/admin/users/${id}/`),
   updateUser: (id: number, body: { is_active?: boolean; plan?: string; note?: string }) => request<AdminUser>(`/admin/users/${id}/`, "PATCH", body),
   plans: () => request<Plan[]>("/admin/plans/"),
+  payments: (page = 1) => request<Paginated<PlanPayment> & { month_total_inr: number }>(`/admin/payments/?page=${page}`),
   updatePlan: (code: string, body: Partial<Plan>) => request<Plan>(`/admin/plans/${code}/`, "PATCH", body),
   keys: () => request<KeysPayload>("/admin/keys/"),
   setKey: (name: string, value: string) => request<KeysPayload>(`/admin/keys/${name}/`, "PUT", { value }),

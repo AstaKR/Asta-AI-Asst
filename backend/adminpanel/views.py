@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from assistant.groq import MODEL_PREFIX
 from assistant.models import AssistantUsage
 from billing.limits import plan_for, usage_for
-from billing.models import Plan, Subscription
+from billing.models import Payment, Plan, Subscription
 from calls.models import CallRoom, CallUsage
 from calls.usage import daily_totals
 from meetings.models import Meeting
@@ -208,7 +208,7 @@ class UserDetailView(APIView):
                 Token.objects.filter(user=u).delete()  # signs the user out of the mobile app
         if "plan" in d:
             plan = get_object_or_404(Plan, code=d["plan"], active=True)
-            Subscription.objects.update_or_create(user=u, defaults={"plan": plan, "assigned_by": request.user, "note": d.get("note", "")})
+            Subscription.objects.update_or_create(user=u, defaults={"plan": plan, "expires_at": None, "assigned_by": request.user, "note": d.get("note", "")})
         return Response({**_user_row(u), "usage": usage_for(u)})
 
 
@@ -246,3 +246,25 @@ class PlanDetailView(APIView):
         s.save()
         return Response(s.data)
 
+
+class PaymentsView(APIView):
+    """Plan payments, newest first, with this month's real money. Refunds are made in the Razorpay dashboard."""
+
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        month = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        real = Payment.objects.filter(status=Payment.Status.PAID, test=False, paid_at__gte=month)
+        pager = UserPage()
+        page = pager.paginate_queryset(Payment.objects.select_related("user", "plan"), request, view=self)
+        res = pager.get_paginated_response(
+            [
+                {
+                    "id": p.id, "user": p.user.username if p.user else None, "plan": p.plan.name, "amount_inr": p.amount_inr, "status": p.status, "test": p.test,
+                    "payment_id": p.payment_id, "created_at": p.created_at, "paid_at": p.paid_at, "access_until": p.access_until,
+                }
+                for p in page
+            ]
+        )
+        res.data["month_total_inr"] = real.aggregate(s=Sum("amount_inr"))["s"] or 0
+        return res

@@ -322,6 +322,13 @@ export interface MyPlan {
   unlimited: boolean;
   plans: Plan[];
   payments: boolean;
+  /** Razorpay test mode: only administrators see the buttons on a live server. */
+  payments_test: boolean;
+  /** Codes of the plans this user can buy now. */
+  buyable: string[];
+  /** Days one payment gives. */
+  plan_days: number;
+  expires_at: string | null;
 }
 
 /** A saved person in the phonebook, with the languages you use together. */

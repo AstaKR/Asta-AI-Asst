@@ -54,7 +54,7 @@ export function AdminKeysPage() {
                 {data.audit.map((a, i) => (
                   <tr key={i}>
                     <td className="py-2 whitespace-nowrap text-muted">{new Date(a.at).toLocaleString()}</td>
-                    <td className="py-2">{a.name.replace("_api_key", "")}</td>
+                    <td className="py-2">{a.name.replace("_api_key", "").replace(/_/g, " ")}</td>
                     <td className="py-2 capitalize">{a.action === "clear" ? "removed" : a.action}</td>
                     <td className="py-2">{a.user ?? "—"}</td>
                     <td className={`py-2 ${a.ok ? "text-accent" : "text-danger"}`}>{a.detail || (a.ok ? "OK" : "Failed")}</td>
@@ -132,7 +132,7 @@ function KeyCard({ status, onChange, onError }: { status: ProviderKeyStatus; onC
             spellCheck={false}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder={status.name === "anthropic_api_key" ? "sk-ant-…" : status.name === "groq_api_key" ? "gsk_…" : "Paste the key"}
+            placeholder={status.name === "anthropic_api_key" ? "sk-ant-…" : status.name === "groq_api_key" ? "gsk_…" : status.name === "razorpay_key_id" ? "rzp_live_… or rzp_test_…" : "Paste the key"}
           />
           <div className="flex gap-2">
             <button className="btn-primary" disabled={!value.trim() || Boolean(busy)}>

@@ -26,9 +26,14 @@ def _month_start():
     return _day_start().replace(day=1)
 
 
-def plan_for(user) -> Plan | None:
+def subscription_for(user) -> Subscription | None:
+    """The user's own plan while it is running."""
     sub = Subscription.objects.select_related("plan").filter(user=user).first()
-    if sub and sub.plan.active and (sub.expires_at is None or sub.expires_at > timezone.now()):
+    return sub if sub and sub.plan.active and (sub.expires_at is None or sub.expires_at > timezone.now()) else None
+
+
+def plan_for(user) -> Plan | None:
+    if sub := subscription_for(user):
         return sub.plan
     return Plan.objects.filter(is_default=True, active=True).first()
 
@@ -55,7 +60,11 @@ def _enforced(user) -> bool:
     return settings.PLANS_ENFORCED and not user.is_staff
 
 
-def _upgrade(msg: str) -> str:
+def _upgrade(user, msg: str) -> str:
+    from .payments import available_to
+
+    if available_to(user):
+        return f"{msg} You can upgrade in Settings, under Plan & usage."
     return f"{msg} Ask your administrator to upgrade your plan."
 
 
@@ -64,21 +73,21 @@ def check_call(user, *, video: bool = False) -> None:
     if not _enforced(user) or plan is None:
         return
     if video and not plan.video_calls:
-        raise PlanLimit(_upgrade(f"Video calls are not included in the {plan.name} plan."), "plan_no_video")
+        raise PlanLimit(_upgrade(user, f"Video calls are not included in the {plan.name} plan."), "plan_no_video")
     if usage_for(user)["call_minutes_today"] >= plan.daily_call_minutes:
-        raise PlanLimit(_upgrade(f"You have used today's {plan.daily_call_minutes} call minutes."), "plan_call_minutes")
+        raise PlanLimit(_upgrade(user, f"You have used today's {plan.daily_call_minutes} call minutes."), "plan_call_minutes")
 
 
 def check_assistant(user) -> None:
     plan = plan_for(user)
     if _enforced(user) and plan is not None and usage_for(user)["assistant_requests_today"] >= plan.daily_assistant_requests:
-        raise PlanLimit(_upgrade(f"You have used today's {plan.daily_assistant_requests} assistant requests."), "plan_assistant")
+        raise PlanLimit(_upgrade(user, f"You have used today's {plan.daily_assistant_requests} assistant requests."), "plan_assistant")
 
 
 def check_meeting(user) -> None:
     plan = plan_for(user)
     if _enforced(user) and plan is not None and usage_for(user)["meeting_minutes_this_month"] >= plan.monthly_meeting_minutes:
-        raise PlanLimit(_upgrade(f"You have used this month's {plan.monthly_meeting_minutes} meeting minutes."), "plan_meeting_minutes")
+        raise PlanLimit(_upgrade(user, f"You have used this month's {plan.monthly_meeting_minutes} meeting minutes."), "plan_meeting_minutes")
 
 
 def check_phone(user) -> None:
@@ -86,13 +95,13 @@ def check_phone(user) -> None:
     if not _enforced(user) or plan is None:
         return
     if not plan.phone_calls:
-        raise PlanLimit(_upgrade(f"Phone calls are not included in the {plan.name} plan."), "plan_no_phone")
+        raise PlanLimit(_upgrade(user, f"Phone calls are not included in the {plan.name} plan."), "plan_no_phone")
     if usage_for(user)["phone_calls_today"] >= plan.daily_phone_calls:
-        raise PlanLimit(_upgrade(f"You have used today's {plan.daily_phone_calls} phone calls."), "plan_phone_calls")
+        raise PlanLimit(_upgrade(user, f"You have used today's {plan.daily_phone_calls} phone calls."), "plan_phone_calls")
 
 
 def check_phone_line(user) -> None:
     """Incoming phone calls need a plan with phone calls (no per-day count: the caller decides when)."""
     plan = plan_for(user)
     if _enforced(user) and plan is not None and not plan.phone_calls:
-        raise PlanLimit(_upgrade(f"Phone calls are not included in the {plan.name} plan."), "plan_no_phone")
+        raise PlanLimit(_upgrade(user, f"Phone calls are not included in the {plan.name} plan."), "plan_no_phone")

@@ -103,7 +103,9 @@ Ordinary phone calls (`/phone/...`): [TELEPHONY.md](TELEPHONY.md). Meetings: [ME
 | POST | `/assistant/chat/` | `{messages: [{role, content}], language}` → `{reply}`. Never stored |
 | POST | `/assistant/image/` | Multipart `image` (JPEG, PNG, WebP), `language` → text with its translation |
 | POST | `/assistant/command/` | Same body as chat → one action for the mobile app or the website: `call`, `translate`, `open` or `answer`, plus `say` |
-| GET | `/me/plan/` | My plan and what is left of it |
+| GET | `/me/plan/` | My plan, usage, `expires_at`, and what I can buy (`buyable`, `plan_days`, `payments_test`) |
+| POST | `/me/plan/checkout/` | `{plan}` → `{url}` of a Razorpay payment page for 30 days. 503 without keys, 409 for a plan an administrator gave without an end |
+| POST | `/me/plan/check/` | Asks Razorpay about my open payments. Answers like `/me/plan/` plus `paid` |
 | GET | `/ai/capabilities/` | Which AI functions are ready |
 
 Provider failures return `502 provider`; a used-up daily budget returns `429 budget`.
@@ -114,6 +116,7 @@ Provider failures return `502 provider`; a used-up daily budget returns `429 bud
 |---|---|---|
 | GET | `/admin/overview/` | Costs, budgets, activity |
 | GET, then PATCH | `/admin/users/`, `/admin/users/{id}/` | Search; `{is_active?, plan?, note?}` |
+| GET | `/admin/payments/` | Plan payments, newest first, with `month_total_inr` (test payments not counted) |
 | GET, then PATCH | `/admin/plans/`, `/admin/plans/{code}/` | Plan limits |
 | GET | `/admin/keys/` | Source and last 4 characters only, never the key |
 | PUT / DELETE | `/admin/keys/{name}/` | `{value}`; stored encrypted |
@@ -149,7 +152,7 @@ A business pairs shared tablets that translate between staff and customers. Noth
 
 Status: `trial` (14 days) → `active` (paid) → `grace` (5 days after a failed renewal) → `locked`. A locked business gets `402 {code: "business_locked"}`; at 150% of the plan's minutes `429 {code: "business_cap"}` (a warning shows at 100%). Counter errors are plain sentences with a `code`: `provider`, `unsupported_text`, `no_speech`, `unknown_language`.
 
-**Razorpay webhook:** `POST /api/billing/razorpay/webhook/` (no login). The `X-Razorpay-Signature` header must be the HMAC-SHA256 of the raw body with `RAZORPAY_WEBHOOK_SECRET`, otherwise 400. Events are applied once per `X-Razorpay-Event-Id`. `subscription.activated|charged` → active and sets the plan and period end; `halted|pending` → grace; `cancelled|completed` → access runs to the period end.
+**Razorpay webhook:** `POST /api/billing/razorpay/webhook/` (no login). The `X-Razorpay-Signature` header must be the HMAC-SHA256 of the raw body with `RAZORPAY_WEBHOOK_SECRET`, otherwise 400. Events are applied once per `X-Razorpay-Event-Id`. `payment_link.paid` → starts or extends a user's plan (see [PAYMENTS.md](PAYMENTS.md)). `subscription.activated|charged` → active and sets the plan and period end; `halted|pending` → grace; `cancelled|completed` → access runs to the period end.
 
 ## Internal (worker → backend)
 

@@ -179,6 +179,8 @@ REST_FRAMEWORK = {
         "anon": "60/minute",
         "user": "300/minute",
         "client_crash": "6/minute",
+        "checkout": "20/hour",
+        "payment_check": "20/minute",
         "auth": env("AUTH_RATE", "60/hour"),
         "sms_send": env("SMS_SEND_RATE", "5/hour"),
         "sms_check": env("SMS_CHECK_RATE", "20/hour"),

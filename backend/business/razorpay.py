@@ -11,7 +11,9 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from billing import payments
 from billing.models import Plan
+from integrations import secrets
 
 from .limits import GRACE_DAYS
 from .models import Business, WebhookEvent
@@ -27,7 +29,7 @@ def create_subscription(plan: Plan, business: Business) -> dict:
     """Start a monthly subscription; returns {"subscription_id", "short_url"} (the owner pays on short_url)."""
     body = {"plan_id": plan.razorpay_plan_id, "total_count": 120, "customer_notify": 1, "notes": {"business_id": str(business.id), "business": business.name[:60]}}
     try:
-        with httpx.Client(base_url=API, timeout=settings.PROVIDER_TIMEOUT_SECONDS, auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)) as client:
+        with httpx.Client(base_url=API, timeout=settings.PROVIDER_TIMEOUT_SECONDS, auth=(secrets.get("razorpay_key_id"), secrets.get("razorpay_key_secret"))) as client:
             res = client.post("/v1/subscriptions", json=body)
     except httpx.HTTPError as exc:
         raise ProviderError("Could not reach the payment provider.") from exc
@@ -79,6 +81,8 @@ def _find_business(entity: dict) -> Business | None:
 
 
 def _apply(event: dict) -> None:
+    if str(event.get("event", "")).startswith("payment_link."):
+        return payments.apply_webhook(event)
     entity = _entity(event)
     biz = _find_business(entity)
     if biz is None:
