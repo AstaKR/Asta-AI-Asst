@@ -2,7 +2,6 @@ import re
 
 from django.contrib.auth import get_user_model, password_validation
 from django.db import transaction
-from django.utils import timezone
 from rest_framework import serializers
 
 from . import mail
@@ -18,7 +17,7 @@ class RegisterSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, max_length=128)
     email = serializers.EmailField(max_length=254)
     display_name = serializers.CharField(max_length=60, required=False, allow_blank=True)
-    phone = serializers.CharField(max_length=20)
+    phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
 
     def validate_email(self, value):
         return mail.normalize_email(value)
@@ -26,12 +25,12 @@ class RegisterSerializer(serializers.Serializer):
     def validate_phone(self, value):
         from telephony import numbers
 
+        if not value:
+            return ""
         try:
             number = numbers.normalize(value)
         except numbers.InvalidNumber as exc:
             raise serializers.ValidationError(str(exc)) from exc
-        if PhoneNumber.objects.filter(number=number).exists():
-            raise serializers.ValidationError("That number is already saved on another account.")
         return number
 
     def validate_username(self, value):
@@ -51,7 +50,8 @@ class RegisterSerializer(serializers.Serializer):
     @transaction.atomic
     def create(self, validated):
         user = User.objects.create_user(username=validated["username"], password=validated["password"], email=validated["email"])
-        PhoneNumber.objects.create(user=user, number=validated["phone"], verified_at=timezone.now())
+        if validated.get("phone"):  # Older clients may still send an unverified hint.
+            PhoneNumber.objects.create(user=user, number=validated["phone"])
         pref = get_preference(user)
         pref.display_name = validated.get("display_name") or user.username
         pref.save()
@@ -120,13 +120,18 @@ class PreferenceSerializer(serializers.ModelSerializer):
 
 def user_payload(user) -> dict:
     pref = get_preference(user)
+    from .sms import configured
+
     phone = getattr(user, "phone", None)
     return {
         "id": user.id,
         "username": user.username,
-        "phone_number": phone.number if phone else None,
+        "phone_number": phone.number if phone and phone.verified_at else None,
+        "unverified_phone": phone.number if phone and not phone.verified_at else None,
+        "phone_verification_enabled": configured(),
         "email": user.email or None,
         "email_verified": hasattr(user, "verified_email"),
+        "email_verification": mail.pending_verification(user),
         "is_staff": user.is_staff,
         "preferences": PreferenceSerializer(pref).data,
     }

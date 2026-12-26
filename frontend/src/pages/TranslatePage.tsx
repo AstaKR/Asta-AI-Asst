@@ -6,7 +6,7 @@ import { CheckIcon, CopyIcon, ArrowIcon, ClockIcon, MicIcon, PauseIcon, PlayIcon
 import { ErrorBanner, Layout } from "../components/Layout";
 import { MEETING_LANGUAGES, pickRecorderFormat } from "../lib/meetings";
 
-import { Companion } from "../components/AstaAssistant";
+import { Companion } from "../components/Companion";
 import { TranslationWave } from "../components/TranslationWave";
 import "./translate.css";
 
@@ -56,7 +56,7 @@ function SwapButton({ onClick, disabled }: { onClick: () => void; disabled: bool
 
 function EngineNote({ caps }: { caps: AICapabilities | null }) {
   if (!caps) return null;
-  const notReady = [caps.translate, caps.stt, caps.tts].some((e) => !e.ready);
+  const notReady = [caps.translate, caps.stt, caps.tts].some((e) => !e?.ready);
   return (
     <p className="text-xs text-muted">
       Translated by Sarvam AI.
@@ -153,6 +153,15 @@ export function TranslatePage() {
     setError("");
     setShowRecent(false);
     stopAudio();
+    // Reuse only this page's recent text, never speech audio or another language pair.
+    const previous = !speak && recent.find(item => item.original === trimmed &&
+      item.source_language === source && item.target_language === target);
+    if (previous) {
+      setResult(previous);
+      remember(previous);
+      audio.current = null;
+      return;
+    }
     setBusy(speak ? "listen" : "translate");
     try {
       const r = speak && result?.translation

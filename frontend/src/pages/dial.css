@@ -83,3 +83,9 @@
   @keyframes incoming-pulse {from {transform:scale(.9);opacity:.45} to {transform:scale(1.25);opacity:0}}
   .dial-keys button,.dial-action {transition:transform .15s, background-color .15s}
 }
+.dial-workspace > header a {min-height:44px;white-space:nowrap}
+@media(max-width:420px){
+  .dial-workspace > header a {font-size:13px}
+  .dial-workspace > header a svg {display:none}
+  .workspace .dial-workspace > header h1.page-title {font-size:clamp(1.22rem,6vw,1.55rem)}
+}

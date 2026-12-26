@@ -19,10 +19,11 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.ink,
         headerTitleStyle: { fontFamily: fonts.display, fontSize: 22, color: colors.ink },
-        tabBarActiveTintColor: colors.chilliText,
+        tabBarActiveTintColor: colors.brand,
+        tabBarHideOnKeyboard: true,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, paddingTop: 4 },
-        tabBarLabelStyle: { fontSize: 12, fontFamily: fonts.sansBold },
+        tabBarLabelStyle: { fontSize: 11, fontFamily: fonts.sansBold },
         sceneStyle: { backgroundColor: colors.canvas },
       }}
     >

@@ -22,6 +22,7 @@
 @keyframes ponder-eye { to { transform: scaleY(.35); } }
 .asta-question { margin-top:20px; padding:16px 16px 12px; border:1px solid var(--color-edge); border-radius:24px; background:var(--color-surface); box-shadow:0 10px 32px #43489e12; }
 .asta-question textarea {display:block;width:100%;font-size:1.05rem;line-height:1.5;resize:vertical;min-height:52px;max-height:24dvh;outline:none;background:transparent}
+.asta-chat-head .asta-art::before {inset-inline:-15%}
 .asta-row,.asta-chat-head {display:flex;align-items:center;gap:8px}
 .asta-row {justify-content:flex-end;color:var(--color-brand)}
 .asta-chat-head {border-bottom:1px solid var(--color-line);padding-bottom:12px}
@@ -45,7 +46,7 @@
 .asta-question select { min-height: 44px; max-width: 7rem; font-size: .88rem; color: var(--color-brand); background: var(--color-surface); }
 .asta-question button { width: 46px; height: 46px; border-radius: 18px; color: white; background: #4e48cf; display: grid; place-items: center; }
 .asta-question button:disabled { opacity: .55; }
-.asta-feed { max-height: 35dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 0; }
+.asta-feed { min-height:clamp(120px,31dvh,360px); max-height: 38dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 0; }
 .asta-feed p {white-space:pre-wrap;line-height:1.65}
 .asta-feed p[data-role=user] {max-width:88%;padding:10px 16px}
 .asta-feed p[data-role=user] { align-self: flex-end; background: var(--color-brand-soft); border-radius: 18px 18px 4px 18px; }
@@ -104,4 +105,13 @@
   .asta-tools svg {width:46px;height:46px;padding:12px}
   .asta-question select {max-width:76px}
   .home-history {margin-top:20px}
+}
+@media(min-width:951px){
+  .home-layout:has(.asta-feed) {margin-top:12px}
+}
+@media(max-width:550px){
+  .home-layout:has(.asta-feed) .home-history {border-top:1px solid var(--color-line);padding-top:15px}
+  .asta-chat-head .asta-art {zoom:.47!important}
+  .asta-chat-head {gap:6px}
+  .asta-chat-head .btn-ghost {padding-inline:6px}
 }

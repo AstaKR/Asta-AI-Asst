@@ -19,7 +19,7 @@ import {
   SunIcon,
   UsersIcon,
 } from "./Icons";
-import { IncomingCall } from "./IncomingCall";
+import { warmRoute } from "../lib/workspaceRoutes";
 import { WarmShell } from "./warm/WarmShell";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -170,17 +170,17 @@ function DesktopHeader() {
   );
 }
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function MoreLinks({ onNavigate }: { onNavigate: () => void }) {
   const { user, logout } = useAuth();
   const name = user?.preferences.display_name || user?.phone_number || user?.username || "";
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto px-4 py-6">
-      <div className="flex items-center justify-between px-1 pt-1">
-        <Brand />
+    <div className="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="flex items-center justify-between px-1">
+        <h2 className="text-xl font-bold">More</h2>
+        <button className="btn-ghost !p-0 size-11" onClick={onNavigate} aria-label="Close menu"><CloseIcon width={20} height={20}/></button>
       </div>
       <nav className="flex flex-col gap-1.5" aria-label="Main">
-        <p className="eyebrow px-3 pb-1">Workspace</p>
-        {MAIN_NAV.map((n) => (
+        {MAIN_NAV.filter(item => !TABS.some(tab => tab.to === item.to)).map((n) => (
           <NavItem key={n.to} {...n} onNavigate={onNavigate} />
         ))}
       </nav>
@@ -204,7 +204,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <p className="truncate text-sm font-bold text-ink">{name}</p>
           <p className="text-xs text-muted">{user?.is_staff ? "Administrator" : "Member"}</p>
         </div>
-        <ThemeToggle />
         <button onClick={() => void logout()} className="btn-ghost !min-h-11 h-11 w-11 !p-0" aria-label="Sign out" title="Sign out">
           <LogoutIcon width={18} height={18} />
         </button>
@@ -213,28 +212,52 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+function MoreMenu({close}: {close: () => void}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const sheet = dialog.current!;
+    sheet.showModal();
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const dismiss = () => sheet.close();
+    desktop.addEventListener("change", dismiss);
+    return () => {
+      desktop.removeEventListener("change", dismiss);
+      sheet.close();
+    };
+  }, []);
+  return (
+    <dialog ref={dialog} aria-label="More options" className="workspace-menu"
+      onClose={e => { if (!e.currentTarget.open) close(); }}
+      onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
+      <MoreLinks onNavigate={() => dialog.current?.close()} />
+    </dialog>
+  );
+}
+
 /** Phone bottom bar: a highlight slides to the tab you are on. */
-function TabBar({ onMore }: { onMore: () => void }) {
+function TabBar({ onMore, open }: { onMore: () => void; open: boolean }) {
   const location = useLocation();
   const index = TABS.findIndex((t) => location.pathname === t.to || location.pathname.startsWith(t.to + "/"));
   const slots = TABS.length + 1;
+  const more = index < 0 && [...MAIN_NAV, ...ADMIN_NAV].some(item => (location.pathname === item.to || location.pathname.startsWith(item.to + "/")));
+  const selected = more || open ? slots - 1 : index;
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-edge bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Main">
       <div className="relative mx-auto grid max-w-lg px-1.5 py-1.5" style={{ gridTemplateColumns: `repeat(${slots}, 1fr)` }}>
-        {index >= 0 && (
+        {selected >= 0 && (
           <span
             className="pointer-events-none absolute top-1.5 bottom-1.5 rounded-xl bg-brand-soft transition-[left] duration-300 ease-[cubic-bezier(0.3,1.4,0.5,1)]"
-            style={{ left: `calc(6px + (100% - 12px) / ${slots} * ${index} + 3px)`, width: `calc((100% - 12px) / ${slots} - 6px)` }}
+            style={{ left: `calc(6px + (100% - 12px) / ${slots} * ${selected} + 3px)`, width: `calc((100% - 12px) / ${slots} - 6px)` }}
             aria-hidden="true"
           />
         )}
         {TABS.map(({ to, label, icon: I }, i) => (
-          <NavLink key={to} to={to} className={`relative z-10 flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[0.7rem] font-bold ${i === index ? "text-brand" : "text-muted"}`}>
+          <NavLink key={to} to={to} aria-label={to === "/face" ? "Face to face" : label} className={`relative z-10 flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[0.7rem] font-bold ${i === index ? "text-brand" : "text-muted"}`}>
             <I width={21} height={21} />
             {label}
           </NavLink>
         ))}
-        <button type="button" onClick={onMore} className="relative z-10 flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[0.7rem] font-bold text-muted" aria-label="More">
+        <button type="button" onClick={onMore} aria-haspopup="dialog" aria-expanded={open} className={`relative z-10 flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[0.7rem] font-bold ${more || open ? "text-brand" : "text-muted"}`} aria-label="More">
           <MenuIcon width={21} height={21} />
           More
         </button>
@@ -244,13 +267,20 @@ function TabBar({ onMore }: { onMore: () => void }) {
 }
 
 const FOOTNOTE =
-  "AI translations and notes can contain mistakes. Calls are recorded only when every participant chooses “Record call”; recordings, meetings and transcripts are stored privately until you delete them.";
+  "AI translations and notes can contain mistakes. Call recording requires everyone’s consent. Recordings, meetings and transcripts stay private until you delete them.";
+
+function warmLink(event: React.FocusEvent | React.PointerEvent) {
+  const link = event.target instanceof Element && event.target.closest("a");
+  if (link && link.origin === location.origin && link.pathname !== location.pathname &&
+      !(event.relatedTarget instanceof Node && link.contains(event.relatedTarget))) {
+    warmRoute(link.pathname);
+  }
+}
 
 export function Layout({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const location = useLocation();
-  const main = useRef<HTMLElement>(null);
   useEffect(() => setOpen(false), [location.pathname]);
   // Each screen starts at the top, and keyboard users land on its content.
   useEffect(() => {
@@ -261,36 +291,26 @@ export function Layout({ children, wide = false }: { children: ReactNode; wide?:
   if (!user) return <WarmShell>{<div className={`mx-auto w-full px-4 py-10 sm:px-6 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>{children}</div>}</WarmShell>;
 
   return (
-    <div className="workspace flex min-h-dvh flex-col">
-      <IncomingCall />
+    <div className="workspace flex min-h-dvh flex-col" onPointerOver={warmLink} onFocus={warmLink}>
+      <button className="workspace-skip" onClick={() => document.getElementById("workspace-content")?.focus()}>Skip to content</button>
       <DesktopHeader />
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <button className="absolute inset-0 bg-[#1c1712]/50" aria-label="Close menu" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] animate-rise border-r border-edge bg-canvas">
-            <button className="btn-ghost absolute top-4 right-3 !min-h-11 h-11 w-11 !p-0" onClick={() => setOpen(false)} aria-label="Close menu">
-              <CloseIcon width={18} height={18} />
-            </button>
-            <Sidebar onNavigate={() => setOpen(false)} />
-          </aside>
-        </div>
-      )}
+      {open && <MoreMenu close={() => setOpen(false)} />}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-edge bg-surface px-4 lg:hidden">
           <Brand />
           <ThemeToggle />
         </header>
-        {!user.phone_number && location.pathname !== "/settings" && (
+        {user.phone_verification_enabled && !user.phone_number && location.pathname !== "/settings" && (
           <Link to="/settings" className="block border-b-2 border-edge bg-brand-soft px-4 py-2 text-center text-sm font-medium text-ink">
-            Add your mobile number so friends can call you. Tap to add it.
+            Verify your mobile number so friends can call you by number.
           </Link>
         )}
-        <main ref={main} className={`mx-auto w-full flex-1 px-4 pt-6 pb-28 sm:px-8 sm:pt-10 lg:pb-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
+        <main id="workspace-content" tabIndex={-1} className={`mx-auto w-full flex-1 px-4 pt-5 pb-8 sm:px-8 sm:pt-9 lg:pb-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
           {children}
         </main>
-        <footer className="border-t border-line px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] text-center text-xs text-muted sm:px-8 lg:pb-5">{FOOTNOTE}</footer>
+        <footer className="border-t border-line px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] text-center text-xs leading-relaxed text-muted sm:px-8 lg:pb-5">{FOOTNOTE}</footer>
       </div>
-      <TabBar onMore={() => setOpen(true)} />
+      <TabBar open={open} onMore={() => setOpen(true)} />
     </div>
   );
 }
@@ -308,18 +328,4 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
   );
 }
 
-export function ErrorBanner({ message, onDismiss }: { message: string; onDismiss?: () => void }) {
-  return (
-    <div
-      role="alert"
-      className="flex items-start justify-between gap-3 rounded-2xl border-2 border-danger bg-danger-soft px-4 py-3 text-sm font-semibold text-danger shadow-[3px_3px_0_var(--color-danger)]"
-    >
-      <span>{message}</span>
-      {onDismiss && (
-        <button onClick={onDismiss} className="font-bold" aria-label="Dismiss">
-          ×
-        </button>
-      )}
-    </div>
-  );
-}
+export { ErrorBanner } from "./ErrorBanner";

@@ -1,3 +1,4 @@
+import { useEmailCode } from "../lib/useEmailCode";
 import { useEffect, useState } from "react";
 
 import { ApiError, api, planApi, type LanguageSelection } from "../api";
@@ -7,7 +8,7 @@ import { useAuth } from "../auth";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { Meter } from "../components/admin/Stats";
 import { ErrorBanner, Layout, applyTheme, useTheme } from "../components/Layout";
-import type { MyPlan, UsageSummary, User } from "../types";
+import type { MyPlan, UsageSummary } from "../types";
 
 const sections = [
   {id:"account", label:"Profile", icon:UserPlusIcon},
@@ -38,8 +39,11 @@ export function SettingsPage() {
   const [usage, setUsage] = useState<UsageSummary | null>();
 
   useEffect(() => {
-    api.usage().then(setUsage).catch(() => setUsage(null));
-  }, []);
+    if (section.id !== "usage" || usage !== undefined) return;
+    let active = true;
+    api.usage().then(data => { if (active) setUsage(data); }).catch(() => { if (active) setUsage(null); });
+    return () => { active = false; };
+  }, [section.id, usage]);
 
   const profileDirty = displayName !== prefs.display_name;
   const voiceDirty = sel.spoken_language !== prefs.spoken_language || sel.listen_language !== prefs.listen_language ||
@@ -141,7 +145,7 @@ export function SettingsPage() {
               <p className="mt-1 text-sm text-muted">Saving a call requires everyone’s consent. To stop people reaching you by number, remove your mobile number in <Link className="text-brand underline" to="#account">Profile</Link>.</p>
             </div>
             <div hidden={section.id !== "usage"}>
-              <PlanCard />
+              {section.id === "usage" && <PlanCard />}
               <h3 className="border-t border-line pt-5 font-bold">Service usage today</h3>
       {usage ? (
         <div className="mt-3 space-y-5">
@@ -231,12 +235,16 @@ function PasswordCard() {
 
 function EmailCard() {
   const { user, setUser } = useAuth();
-  const [email, setEmail] = useState(user?.email ?? "");
-  const [code, setCode] = useState("");
-  const [sentTo, setSentTo] = useState("");
+  const [email, setEmail] = useState(user?.email_verification?.email ?? user?.email ?? "");
+  const otp = useEmailCode(user?.email_verification);
+  const { sentTo, code } = otp;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const verified = !!user?.email_verified;
+
+  const send = () => run(async () => {
+    otp.begin(await api.requestEmailCode(email.trim()));
+  }, "Could not send the code");
 
   async function run(fn: () => Promise<void>, fallback: string) {
     setBusy(true);
@@ -254,10 +262,10 @@ function EmailCard() {
     <section className="space-y-4 pb-6">
       <div>
         <p className="eyebrow">Email</p>
-        <p className="mt-1 text-sm text-muted">Confirm your email so you can reset a forgotten password. We send a code to it.</p>
+        <p className="mt-1 text-sm text-muted">{user?.email_verified ? "Your current recovery email stays active until you confirm a new address." : "Confirm your email to recover your account if you forget your password."}</p>
       </div>
       {error && <ErrorBanner message={error} />}
-      {verified && email === user?.email ? (
+      {verified ? (
         <div className="flex flex-wrap items-center gap-3">
           <span className="font-medium">{user?.email}</span>
           <span className="chip bg-brand-soft text-brand">Confirmed</span>
@@ -273,14 +281,9 @@ function EmailCard() {
             <button
               className="btn-primary"
               disabled={busy || !email.includes("@")}
-              onClick={() =>
-                void run(async () => {
-                  const changed = email.trim().toLowerCase() !== (user?.email ?? "").toLowerCase();
-                  setSentTo((await api.requestEmailCode(changed ? email.trim() : undefined)).sent_to);
-                }, "Could not send the code")
-              }
+              onClick={send}
             >
-              {user?.email && email.trim().toLowerCase() === user.email.toLowerCase() ? "Email me a code" : "Save and email me a code"}
+              {user?.email && email.trim().toLowerCase() === user.email.toLowerCase() ? "Email me a code" : "Send verification code"}
             </button>
           )}
         </div>
@@ -288,24 +291,28 @@ function EmailCard() {
         <div className="space-y-3">
           <p className="text-sm text-muted">Code sent to {sentTo}.</p>
           <label className="block">
-            <span className="label">6-digit code</span>
-            <input className="field" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={(e) => setCode(e.target.value)} />
+            <span className="block text-sm text-muted mb-2" role="status">{otp.hint}</span>
+              <span className="label">Email code</span>
+            <input className="field" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => otp.enter(e.target.value)} />
           </label>
           <div className="flex flex-wrap gap-3">
             <button
               className="btn-primary"
-              disabled={busy || code.trim().length < 4}
+              disabled={busy || otp.expired || code.trim().length < 4}
               onClick={() =>
                 void run(async () => {
-                  setUser(await api.verifyEmail(code.trim()));
-                  setSentTo("");
-                  setCode("");
+                  const updated = await api.verifyEmail(code.trim());
+                  setUser(updated);
+                  setEmail(updated.email ?? "");
+                  otp.begin();
+
                 }, "Could not verify the code")
               }
             >
               Confirm email
             </button>
-            <button className="btn-secondary" disabled={busy} onClick={() => { setSentTo(""); setCode(""); setError(""); }}>
+            <button type="button" className="btn-secondary" disabled={busy || otp.wait > 0} onClick={send}>{otp.resendLabel}</button>
+            <button className="btn-secondary" disabled={busy} onClick={() => { otp.begin();  setError(""); }}>
               Change email
             </button>
           </div>
@@ -317,45 +324,79 @@ function EmailCard() {
 
 function PhoneCard() {
   const { user, setUser } = useAuth();
-  const [number, setNumber] = useState(user?.phone_number ?? "");
-  const [error, setError] = useState("");
+  const current = user?.phone_number;
+  const hint = user?.unverified_phone;
+  const enabled = user?.phone_verification_enabled;
+  const [number, setNumber] = useState(hint ?? "");
+  const [editing, setEditing] = useState(false);
+  const [sent, setSent] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [seconds, setSeconds] = useState(0);
 
-  async function run(fn: () => Promise<User>, fallback: string) {
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => setSeconds(s => Math.max(0,s-1)),1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+
+  async function run(action: "send" | "confirm" | "remove") {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const updated = await fn();
-      setUser(updated);
-      setNumber(updated.phone_number ?? "");
+      if (action === "send") {
+        const result = await api.requestPhoneCode(number.trim());
+        setSent(result.sent_to);
+        setSeconds(60);
+      } else {
+        const updated = action === "confirm" ? await api.verifyPhone(sent,code) : await api.removePhone();
+        setUser(updated);
+        setNumber("");
+        setEditing(false);
+        setSent("");
+      }
+      setCode("");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : fallback);
+      setError(err instanceof ApiError ? err.message : "Could not update your number. Try again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section className="mt-6 space-y-3 border-t border-line py-6">
-      <div>
-        <h3 className="font-bold">Reach me by phone</h3>
-        <p className="mt-1 text-sm text-muted">Optional. People who know your number can call you in Asta Talk. Only one account can use a number.</p>
-      </div>
+    <section className="mt-6 space-y-4 border-t border-line py-6" aria-label="Phone verification">
+      <h3 className="font-bold">Reach me by phone</h3>
+      {current && <p className="text-sm font-semibold text-accent" role="status">Verified · {current}</p>}
+      {hint && <p className="text-sm text-muted">{hint} is unverified. Calls to this number are off.</p>}
       {error && <ErrorBanner message={error} />}
-      <label className="block">
-        <span className="label">Mobile number</span>
-        <input className="field" type="tel" autoComplete="tel" placeholder="98765 43210" value={number} maxLength={20} onChange={(e) => setNumber(e.target.value)} />
-      </label>
-      <div className="flex flex-wrap gap-3">
-        <button type="button" className="btn-secondary" disabled={busy || number.trim().length < 8 || number.trim() === user?.phone_number} onClick={() => run(() => api.savePhone(number.trim()), "Could not save the number")}>
-          Save number
-        </button>
-        {user?.phone_number && (
-          <button type="button" className="btn-ghost" disabled={busy} onClick={() => run(() => api.removePhone(), "Could not remove the number")}>
-            Remove
-          </button>
-        )}
-      </div>
+      {!enabled ? <p className="text-sm text-muted">SMS verification is unavailable. Friends can call you by username.</p> : current && !editing ? <button className="btn-secondary mr-2" onClick={() => setEditing(true)}>Change number</button> :
+        <form className="space-y-3" onSubmit={e => { e.preventDefault(); void run(sent ? "confirm" : "send"); }}>
+          {sent ? <>
+            <p role="status" className="text-sm text-muted">Enter the SMS code sent to {sent}. It expires within 10 minutes.</p>
+            <label className="block">
+              <span className="label">SMS code</span>
+              <input autoFocus className="field" autoComplete="one-time-code" inputMode="numeric" maxLength={10} value={code} onChange={e => setCode(e.target.value.replace(/\D/g,""))} required />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-primary" disabled={busy || code.length < 4}>Verify number</button>
+              <button type="button" className="btn-ghost" disabled={busy || seconds > 0} onClick={() => void run("send")}>{seconds ? "Resend in " + seconds + "s" : "Resend code"}</button>
+              <button type="button" className="btn-ghost" disabled={busy} onClick={() => { setSent(""); setCode(""); setError(""); }}>Edit number</button>
+            </div>
+          </> : <>
+            <label className="block">
+              <span className="label">{current ? "New mobile number" : "Mobile number (optional)"}</span>
+              <input className="field" autoComplete="tel" type="tel" maxLength={20} value={number} required disabled={busy} placeholder="+91 98765 43210" onChange={e => setNumber(e.target.value)} />
+            </label>
+            <p className="text-sm text-muted">We send your number to Twilio for SMS verification. Once verified, people with your number can find and call you in Asta Talk.</p>
+            <button className="btn-primary" disabled={busy || number.trim().length < 8 || number.trim() === current}>{busy ? "Please wait…" : "Send SMS code"}</button>
+          </>}
+        </form>}
+      {editing && <button className="btn-ghost" disabled={busy} onClick={() => { setEditing(false); setNumber(""); setSent(""); setCode(""); setError(""); }}>Back</button>}
+      {!editing && (current || hint) && <button className="btn-ghost text-danger" disabled={busy} onClick={() => {
+        if (window.confirm("Remove the saved number and cancel any pending verification?")) void run("remove");
+      }}>Remove saved number</button>}
     </section>
   );
 }

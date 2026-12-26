@@ -13,7 +13,7 @@ def test_token_request_with_session_cookie_skips_csrf():
     client = APIClient(enforce_csrf_checks=True)
     client.force_login(user)  # the phone app gets a sessionid cookie at sign-in
     client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
-    res = client.put("/api/auth/phone/", {"number": "9876543210"}, format="json")
+    res = client.put("/api/preferences/", {"display_name": "Asha"}, format="json")
     assert res.status_code == 200, res.content
 
 
@@ -21,5 +21,5 @@ def test_browser_session_still_needs_csrf():
     user = get_user_model().objects.create_user("webcsrf", password="pw-12345-xyz")
     client = APIClient(enforce_csrf_checks=True)
     client.force_login(user)
-    res = client.put("/api/auth/phone/", {"number": "9876543211"}, format="json")
+    res = client.put("/api/preferences/", {"display_name": "Asha"}, format="json")
     assert res.status_code == 403

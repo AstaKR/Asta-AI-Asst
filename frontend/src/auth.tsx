@@ -1,3 +1,4 @@
+import { Loading } from "./components/Loading";
 import { sessionRedirect } from "./lib/sessionRedirect";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
@@ -60,7 +61,7 @@ export function useAuth(): AuthValue {
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return <div className="p-10 text-center text-sm text-muted">Loading…</div>;
+  if (loading) return <Loading full label="Opening Asta Talk…"/>;
   const redirect = sessionRedirect(user, location.pathname + location.search + location.hash);
   return redirect ? <Navigate to={redirect} replace /> : <>{children}</>;
 }

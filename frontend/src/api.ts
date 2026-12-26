@@ -74,7 +74,7 @@ function messageFrom(data: unknown, status: number): string {
   return `Request failed (${status})`;
 }
 
-async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") {
@@ -84,6 +84,7 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
+      signal,
       method,
       headers,
       credentials: "same-origin",
@@ -101,6 +102,9 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   if (path.startsWith("/auth/") && !data) {
     throw new ApiError(res.status, "Unexpected response from the sign-in server. Check the website address and try again.");
   }
+  if (data === null) {
+    throw new ApiError(res.status, "Unexpected response from the server. Please try again.");
+  }
   return data as T;
 }
 
@@ -113,6 +117,7 @@ export interface LanguageSelection {
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 export const api = {
+  reportCrash: () => request<void>("/monitoring/crash/", "POST", { platform: "web" }),
   assistantConfig: () => request<{ enabled: boolean }>("/assistant/config/"),
   askAssistant: (messages: ChatTurn[], language: string) =>
     request<{ reply: string }>("/assistant/chat/", "POST", { messages, language }),
@@ -123,13 +128,14 @@ export const api = {
     ),
   me: () => request<User>("/auth/me/"),
   login: (username: string, password: string) => request<User>("/auth/login/", "POST", { username, password }),
-  register: (username: string, password: string, email: string, display_name: string, phone: string) =>
-    request<User>("/auth/register/", "POST", { username, password, email, display_name, phone }),
+  register: (username: string, password: string, email: string, display_name: string) =>
+    request<User>("/auth/register/", "POST", { username, password, email, display_name }),
   logout: () => request<void>("/auth/logout/", "POST"),
   /** Mails a code to the account's email (or to `email`, which is saved on the account first). */
   requestEmailCode: (email?: string) =>
     request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/email/request/", "POST", email ? { email } : {}),
-  savePhone: (number: string) => request<User>("/auth/phone/", "PUT", { number }),
+  requestPhoneCode: (number: string) => request<{sent_to:string}>("/auth/phone/request/", "POST", { number }),
+  verifyPhone: (number: string, code: string) => request<User>("/auth/phone/", "PUT", { number, code }),
   removePhone: () => request<User>("/auth/phone/", "DELETE"),
   verifyEmail: (code: string) => request<User>("/auth/email/verify/", "POST", { code }),
   changePassword: (old_password: string, new_password: string) =>
@@ -139,7 +145,7 @@ export const api = {
   confirmPasswordReset: (email: string, code: string, new_password: string) =>
     request<void>("/auth/password/reset/confirm/", "POST", { email, code, new_password }),
   savePreferences: (prefs: Partial<Preferences>) => request<Preferences>("/preferences/", "PUT", prefs),
-  rooms: () => request<Room[]>("/rooms/"),
+  rooms: (limit?: number) => request<Room[]>(limit ? `/rooms/?limit=${limit}` : "/rooms/"),
   createRoom: (sel: LanguageSelection, video = false) => request<Room>("/rooms/", "POST", { ...sel, video }),
   room: (code: string) => request<Room | RoomPreview>(`/rooms/${encodeURIComponent(code)}/`),
   joinRoom: (code: string, sel: LanguageSelection) => request<Room>(`/rooms/${encodeURIComponent(code)}/join/`, "POST", sel),
@@ -277,7 +283,20 @@ export const planApi = {
   mine: () => request<MyPlan>("/me/plan/"),
 };
 
+export interface Monitoring {
+  since: number;
+  checked: number;
+  events: Record<"login_rejected" | "login_error" | "translation_error" | "api_error" | "web_crash" | "mobile_crash", { count: number; last: number | null }>;
+}
+
 export const adminApi = {
+  monitoring: (signal: AbortSignal) => request<Monitoring>("/admin/monitoring/", "GET", undefined, signal),
+  async health(signal: AbortSignal) {
+    const response = await fetch("/api/health/", { signal, cache: "no-store", credentials: "omit" });
+    const result = await response.json();
+    if (typeof result.database !== "boolean" || typeof result.cache !== "boolean") throw new Error("Health unavailable");
+    return result as { database: boolean; cache: boolean };
+  },
   overview: (days = 14) => request<AdminOverview>(`/admin/overview/?days=${days}`),
   users: (q = "", page = 1) => request<Paginated<AdminUser>>(`/admin/users/?${new URLSearchParams({ q, page: String(page) })}`),
   user: (id: number) => request<AdminUser>(`/admin/users/${id}/`),
@@ -297,7 +316,7 @@ export const directApi = {
     request<DirectCall>("/direct/calls/", "POST", body),
   list: () => request<DirectCall[]>("/direct/calls/"),
   get: (id: string) => request<DirectCall>(`/direct/calls/${id}/`),
-  incoming: () => request<DirectCall[]>("/direct/incoming/"),
+  incoming: (signal?: AbortSignal) => request<DirectCall[]>("/direct/incoming/", "GET", undefined, signal),
   answer: (id: string, body: { spoken_language?: string; listen_language?: string } = {}) =>
     request<DirectCall>(`/direct/calls/${id}/answer/`, "POST", body),
   /** Callee: decline. Caller: cancel while it rings. */

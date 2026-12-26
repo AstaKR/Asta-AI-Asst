@@ -34,3 +34,6 @@ backend/media_private/
 # Windows server installer build output
 windows_server/build/
 windows_server/dist/
+/backups/
+asta-sqlite-*/
+asta-postgres-*/

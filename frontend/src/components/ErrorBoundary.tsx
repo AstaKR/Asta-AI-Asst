@@ -1,4 +1,6 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, type ReactNode } from "react";
+
+import { api } from "../api";
 
 /** Catches a crash in any page so the user sees a way out instead of a blank screen. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -8,9 +10,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
     return { failed: true };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    // Class names and stack only: never log page content (it can hold transcripts).
-    console.error("Page crashed:", error.name, info.componentStack);
+  componentDidCatch() {
+    void api.reportCrash().catch(() => {});
   }
 
   render() {

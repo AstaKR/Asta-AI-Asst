@@ -1,6 +1,7 @@
+import { useEmailCode } from "../../lib/useEmailCode";
 import { router } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 
 import { ApiError, api, type LanguageSelection } from "../../api";
 import { useAuth } from "../../auth";
@@ -72,12 +73,16 @@ function PasswordCard() {
 
 function EmailCard() {
   const { user, refresh } = useAuth();
-  const [email, setEmail] = useState(user?.email ?? "");
-  const [code, setCode] = useState("");
-  const [sentTo, setSentTo] = useState("");
+  const [email, setEmail] = useState(user?.email_verification?.email ?? user?.email ?? "");
+  const otp = useEmailCode(user?.email_verification);
+  const { sentTo, code } = otp;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const confirmed = !!user?.email_verified && email.trim().toLowerCase() === (user?.email ?? "").toLowerCase();
+
+  const send = () => run(async () => {
+    otp.begin(await api.requestEmailCode(email.trim()));
+  }, "Could not send the code");
 
   async function run(fn: () => Promise<void>, fallback: string) {
     setBusy(true);
@@ -94,7 +99,7 @@ function EmailCard() {
   return (
     <View style={{paddingVertical:18,borderTopWidth:1,borderColor:colors.line}}>
       <Text style={styles.label}>Email</Text>
-      <Muted style={{ marginBottom: 12 }}>Confirm your email so you can reset a forgotten password. We send a code to it.</Muted>
+      <Muted style={{ marginBottom: 12 }}>{user?.email_verified ? "Your current recovery email stays active until you confirm a new address." : "Confirm your email to recover your account if you forget your password."}</Muted>
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {!sentTo ? (
         <>
@@ -103,36 +108,34 @@ function EmailCard() {
             <Text style={{ fontWeight: "600" }}>Confirmed</Text>
           ) : (
             <Button
-              label={email.trim().toLowerCase() === (user?.email ?? "").toLowerCase() ? "Email me a code" : "Save and email me a code"}
+              label={email.trim().toLowerCase() === (user?.email ?? "").toLowerCase() ? "Email me a code" : "Send verification code"}
               busy={busy}
               disabled={!email.includes("@")}
-              onPress={() =>
-                run(async () => {
-                  const changed = email.trim().toLowerCase() !== (user?.email ?? "").toLowerCase();
-                  setSentTo((await api.requestEmailCode(changed ? email.trim() : undefined)).sent_to);
-                }, "Could not send the code")
-              }
+              onPress={send}
             />
           )}
         </>
       ) : (
         <>
           <Muted style={{ marginBottom: 8 }}>Code sent to {sentTo}.</Muted>
-          <Field label="6-digit code" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" value={code} onChangeText={setCode} maxLength={8} />
+          <Muted style={{marginBottom:8}}>{otp.hint}</Muted>
+          <Field label="Email code" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" value={code} onChangeText={otp.enter} />
           <Button
             label="Confirm email"
             busy={busy}
-            disabled={code.trim().length < 4}
+            disabled={otp.expired || code.trim().length < 4}
             onPress={() =>
               run(async () => {
-                await api.verifyEmail(code.trim());
+                const updated = await api.verifyEmail(code.trim());
+                setEmail(updated.email ?? "");
                 await refresh();
-                setSentTo("");
-                setCode("");
+                otp.begin();
+
               }, "Could not verify the code")
             }
           />
-          <Button label="Change email" variant="secondary" onPress={() => { setSentTo(""); setCode(""); setError(""); }} style={{ marginTop: 10 }} />
+          <Button label={otp.resendLabel} variant="secondary" disabled={busy || otp.wait > 0} onPress={send} style={{ marginTop: 10 }} />
+          <Button label="Change email" variant="secondary" disabled={busy} onPress={() => { otp.begin();  setError(""); }} style={{ marginTop: 10 }} />
         </>
       )}
     </View>
@@ -141,31 +144,69 @@ function EmailCard() {
 
 function PhoneCard() {
   const { user, refresh } = useAuth();
-  const [number, setNumber] = useState(user?.phone_number ?? "");
+  const current = user?.phone_number;
+  const hint = user?.unverified_phone;
+  const [number, setNumber] = useState(hint ?? "");
+  const [editing, setEditing] = useState(false);
+  const [sent, setSent] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [seconds, setSeconds] = useState(0);
 
-  async function run(fn: () => Promise<unknown>, fallback: string) {
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => setSeconds(s => Math.max(0,s-1)),1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+
+  async function run(action: "send" | "confirm" | "remove") {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
-      await fn();
-      await refresh();
+      if (action === "send") {
+        const result = await api.requestPhoneCode(number.trim());
+        setSent(result.sent_to);
+        setSeconds(60);
+      } else {
+        if (action === "confirm") await api.verifyPhone(sent,code);
+        else await api.removePhone();
+        setNumber("");
+        setEditing(false);
+        setSent("");
+        await refresh();
+      }
+      setCode("");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : fallback);
+      setError(err instanceof ApiError ? err.message : "Could not update your number. Try again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <View style={{paddingVertical:18,borderTopWidth:1,borderColor:colors.line}}>
-      <Text style={styles.label}>Mobile number</Text>
-      <Muted style={{ marginBottom: 8 }}>Save your number so people can call you on Asta Talk by dialling it. The first account to save a number keeps it.</Muted>
+    <View style={{paddingVertical:18,borderTopWidth:1,borderColor:colors.line,gap:10}}>
+      <Text style={styles.label}>Reach me by phone</Text>
+      {current ? <Text style={{color:colors.accent}}>Verified · {current}</Text> : null}
+      {hint ? <Muted>{hint} is unverified. Calls to this number are off.</Muted> : null}
       {error ? <Banner tone="danger">{error}</Banner> : null}
-      <Field label="Mobile number" keyboardType="phone-pad" autoComplete="tel" value={number} onChangeText={setNumber} maxLength={20} placeholder="98765 43210" />
-      <Button label="Save number" busy={busy} disabled={number.trim().length < 8 || number.trim() === user?.phone_number} onPress={() => run(() => api.savePhone(number.trim()), "Could not save the number")} />
-      {user?.phone_number ? <Button label="Remove" variant="secondary" onPress={() => run(() => api.removePhone(), "Could not remove the number")} style={{ marginTop: 10 }} /> : null}
+      {!user?.phone_verification_enabled ? <Muted>SMS verification is unavailable. Friends can call you by username.</Muted> :
+        current && !editing ? <Button label="Change number" variant="secondary" onPress={() => setEditing(true)}/> : sent ? <>
+          <Muted>Enter the SMS code sent to {sent}. It expires within 10 minutes.</Muted>
+          <Field label="SMS code" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" value={code} onChangeText={v => setCode(v.replace(/\D/g,""))} maxLength={10} />
+          <Button label="Verify number" busy={busy} disabled={code.length < 4} onPress={() => void run("confirm")}/>
+          <Button label={seconds ? "Resend in " + seconds + "s" : "Resend code"} variant="secondary" disabled={busy || seconds > 0} onPress={() => void run("send")}/>
+          <Button label="Edit number" variant="secondary" disabled={busy} onPress={() => { setSent(""); setCode(""); setError(""); }}/>
+        </> : <>
+          <Field label={current ? "New mobile number" : "Mobile number (optional)"} keyboardType="phone-pad" autoComplete="tel" value={number} editable={!busy} onChangeText={setNumber} maxLength={20} placeholder="+91 98765 43210" />
+          <Muted>We send your number to Twilio for SMS verification. Once verified, people with your number can find and call you in Asta Talk.</Muted>
+          <Button label="Send SMS code" busy={busy} disabled={number.trim().length < 8 || number.trim() === current} onPress={() => void run("send")}/>
+        </>}
+      {editing ? <Button label="Back" variant="secondary" disabled={busy} onPress={() => { setEditing(false); setNumber(""); setSent(""); setCode(""); setError(""); }}/> : null}
+      {!editing && (current || hint) ? <Button label="Remove saved number" variant="secondary" disabled={busy} onPress={() => Alert.alert("Remove saved number?", "Any pending verification will be cancelled.", [
+        {text:"Cancel",style:"cancel"}, {text:"Remove",style:"destructive",onPress:() => void run("remove")},
+      ])}/> : null}
     </View>
   );
 }
@@ -179,7 +220,7 @@ export default function Settings() {
   const [subtitles, setSubtitles] = useState(prefs.show_subtitles);
   const [usage, setUsage] = useState<UsageSummary | null>();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [section,setSection] = useState<Section>("Profile");
+  const [section,setSection] = useState<Section>(user?.email_verification && !user.email_verified ? "Security" : "Profile");
   const [voices,setVoices] = useState<string[]>([]);
   const [saving,setSaving] = useState(false);
   const [result,setResult] = useState<{section:Section; message:string; failed:boolean}>();

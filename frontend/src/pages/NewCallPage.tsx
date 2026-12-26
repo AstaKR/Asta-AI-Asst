@@ -39,7 +39,7 @@ export function NewCallPage() {
       <p className="eyebrow">Step 1 of 2 · New call</p>
       <h1 className="page-title mt-1 text-[clamp(2.2rem,6vw,3.4rem)]">Start a call</h1>
       <p className="mt-2 max-w-lg text-muted">Choose your language, then share the invite code with the other person.</p>
-      <div className="card mt-8 space-y-7 p-5 sm:p-7">
+      <div className="call-setup mt-5 space-y-5 border-t border-line pt-5">
         {error && <ErrorBanner message={error} />}
         <LanguagePicker value={sel} onChange={setSel} />
         <Switch checked={video} onChange={setVideo} title="Video call" icon={<CameraIcon width={20} height={20} />}>
@@ -56,7 +56,7 @@ export function NewCallPage() {
 
 export function ConsentNote() {
   return (
-    <div className="rounded-2xl border-2 border-dashed border-edge/60 px-4 py-3 text-[0.82rem] leading-relaxed text-muted">
+    <div className="border-l-2 border-edge pl-4 text-sm leading-relaxed text-muted">
       <strong className="font-bold text-ink">AI translation notice.</strong> During the call your voice is streamed to an
       external AI service (Sarvam AI, India) for speech recognition, translation and speech synthesis. The call is not
       recorded, and audio and transcripts are not stored unless both people agree to save the call. Translations can be wrong — confirm important details.

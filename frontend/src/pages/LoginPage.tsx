@@ -1,10 +1,11 @@
+import { useEmailCode } from "../lib/useEmailCode";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 
 import { ApiError, api } from "../api";
 import { useAuth } from "../auth";
-import { ErrorBanner } from "../components/Layout";
-import { Companion } from "../components/AstaAssistant";
+import { ErrorBanner } from "../components/ErrorBanner";
+import { Companion } from "../components/Companion";
 import { SpeakerPortrait } from "../components/SpeakerPortrait";
 import "./access.css";
 
@@ -24,12 +25,11 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   // New accounts go to Settings first so they can confirm their email (needed to reset a forgotten password).
-  if (user) return <Navigate to={justRegistered ? "/settings" : safeNext(params.get("next"))} replace />;
+  if (user) return <Navigate to={justRegistered ? "/settings#security" : safeNext(params.get("next"))} replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -39,7 +39,7 @@ export function LoginPage() {
       if (mode === "login") {
         setUser(await api.login(username.trim(), password));
       } else {
-        const created = await api.register(username.trim(), password, email.trim(), displayName.trim(), phone.trim());
+        const created = await api.register(username.trim(), password, email.trim(), displayName.trim());
         setJustRegistered(true);
         setUser(created);
       }
@@ -104,10 +104,6 @@ export function LoginPage() {
                 <input className="access-input" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} required />
               </label>
               <label className="block">
-                <span className="access-label">Mobile number</span>
-                <input className="access-input" type="tel" autoComplete="tel" placeholder="98765 43210" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} required />
-              </label>
-              <label className="block">
                 <span className="access-label">Display name (optional)</span>
                 <input className="access-input" value={displayName} maxLength={60} onChange={(e) => setDisplayName(e.target.value)} />
               </label>
@@ -147,11 +143,16 @@ export function LoginPage() {
 
 function ResetPasswordForm({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
+  const otp = useEmailCode();
+  const { code, sentTo } = otp;
   const [password, setPassword] = useState("");
-  const [sentTo, setSentTo] = useState("");
+  const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const send = () => run(async () => {
+    otp.begin(await api.requestPasswordReset(email.trim()));
+  }, "Could not send the code");
 
   async function run(fn: () => Promise<void>, fallback: string) {
     setBusy(true);
@@ -166,22 +167,27 @@ function ResetPasswordForm({ onBack, onDone }: { onBack: () => void; onDone: () 
   }
 
   return (
-    <div className="mt-5 space-y-4">
+    <form className="mt-5 space-y-4" onSubmit={e => {
+        e.preventDefault();
+        if (busy) return;
+        if (!sentTo) return void send();
+        if (!otp.expired && code.length >= 4 && password.length >= 8) {
+          void run(async () => { await api.confirmPasswordReset(email.trim(), code, password); onDone(); }, "Could not reset the password");
+        }
+      }}>
       {error && <ErrorBanner message={error} />}
       {!sentTo ? (
         <>
           <p className="text-sm text-muted">
-            Enter the email address you confirmed in your account Settings. We email you a code. If you never confirmed an email, ask an administrator to
-            reset your password.
+            Enter your confirmed recovery email. If you never confirmed one, contact an administrator.
           </p>
           <label className="block">
             <span className="access-label">Email</span>
-            <input className="access-input" type="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
+            <input className="access-input" type="email" required autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
           </label>
           <button
             className="access-submit"
             disabled={busy || !email.includes("@")}
-            onClick={() => void run(async () => setSentTo((await api.requestPasswordReset(email)).sent_to), "Could not send the code")}
           >
             Send code
           </button>
@@ -190,28 +196,32 @@ function ResetPasswordForm({ onBack, onDone }: { onBack: () => void; onDone: () 
         <>
           <p className="text-sm text-muted">If that email is confirmed on an account, a code was sent to {sentTo}.</p>
           <label className="block">
-            <span className="access-label">6-digit code</span>
-            <input className="access-input" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={(e) => setCode(e.target.value)} />
+            <span className="block text-sm text-muted mb-2" role="status">{otp.hint}</span>
+            <span className="access-label">Email code</span>
+            <input className="access-input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => otp.enter(e.target.value)} />
           </label>
           <label className="block">
             <span className="access-label">New password</span>
-            <input className="access-input" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input className="access-input" type={visible ? "text" : "password"} autoComplete="new-password" maxLength={128} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+          </label>
+          <label className="flex gap-2 items-center text-sm">
+            <input type="checkbox" checked={visible} onChange={e => setVisible(e.target.checked)} /> Show password
           </label>
           <button
             className="access-submit"
-            disabled={busy || code.trim().length < 4 || password.length < 8}
-            onClick={() => void run(async () => { await api.confirmPasswordReset(email, code.trim(), password); onDone(); }, "Could not reset the password")}
+            disabled={busy || otp.expired || code.trim().length < 4 || password.length < 8}
           >
             Set new password
           </button>
-          <button className="min-h-11 w-full text-[0.95rem] font-semibold text-muted underline underline-offset-4 hover:text-chai" onClick={() => setSentTo("")}>
+          <button type="button" className="btn-secondary" disabled={busy || otp.wait > 0} onClick={send}>{otp.resendLabel}</button>
+          <button className="min-h-11 w-full text-[0.95rem] font-semibold text-muted underline underline-offset-4 hover:text-chai" type="button" disabled={busy} onClick={() => { otp.begin(); setError(""); setVisible(false); setPassword(""); }}>
             Use a different email
           </button>
         </>
       )}
-      <button className="min-h-11 w-full text-[0.95rem] font-semibold text-muted underline underline-offset-4 hover:text-chai" onClick={onBack}>
+      <button className="min-h-11 w-full text-[0.95rem] font-semibold text-muted underline underline-offset-4 hover:text-chai" type="button" disabled={busy} onClick={onBack}>
         Back to sign in
       </button>
-    </div>
+    </form>
   );
 }

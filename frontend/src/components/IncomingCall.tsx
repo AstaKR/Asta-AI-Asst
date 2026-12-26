@@ -52,25 +52,33 @@ export function IncomingCall() {
   const title = useRef(document.title);
 
   useEffect(() => {
-    if (!user) return;
-    let alive = true;
-    if (pending) return;
+    if (!user?.id || pending) return;
+    let controller: AbortController | undefined;
+    let checking = false;
     const tick = async () => {
+      if (checking) return;
+      checking = true;
+      controller = new AbortController();
       const request = ++revision.current;
+      const timeout = window.setTimeout(() => controller?.abort(), 10000);
       try {
-        const incoming = await directApi.incoming();
-        if (alive && request === revision.current) setRinging(incoming);
+        const incoming = await directApi.incoming(controller.signal);
+        if (request === revision.current) setRinging(current => !current.length && !incoming.length ? current : incoming);
       } catch {
         // The next poll retries a transient network failure.
+      } finally {
+        window.clearTimeout(timeout);
+        checking = false;
       }
     };
     void tick();
     const id = setInterval(tick, POLL_MS);
     return () => {
-      alive = false;
+      revision.current++;
+      controller?.abort();
       clearInterval(id);
     };
-  }, [user, pending]);
+  }, [user?.id, pending]);
 
   const call = ringing[0];
   useRing(Boolean(call) && !pending);

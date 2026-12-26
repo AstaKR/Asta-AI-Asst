@@ -2,8 +2,7 @@
 
 > Own server (cloud AI by API key)? Follow [SELF_HOSTED.md](SELF_HOSTED.md) instead.
 
-Status: these files are written and the Django production settings pass `manage.py check --deploy`, but the Docker
-build itself has **not been run yet** (Docker isn't installed on the development PC). The first deployment is the test.
+Run the [launch checks](../docs/LAUNCH_AUDIT.md) in staging first. Local browser tests do not cover Docker, the public domain, or the production database.
 
 ## What you need (your accounts)
 
@@ -32,6 +31,8 @@ Production values to set in `.env`:
 APP_DOMAIN=call.yourdomain.com
 POSTGRES_PASSWORD=<long random string>
 DJANGO_DEBUG=false
+# One trusted proxy for this Compose stack. Adjust for the actual deployment.
+TRUSTED_PROXIES=1
 DJANGO_SECRET_KEY=<long random string>
 DJANGO_ALLOWED_HOSTS=call.yourdomain.com,backend
 CORS_ALLOWED_ORIGINS=https://call.yourdomain.com
@@ -47,7 +48,7 @@ EMAIL_HOST_PASSWORD=<smtp password>
 DEFAULT_FROM_EMAIL=Asta Talk <no-reply@yourdomain>
 ```
 
-Generate random strings with `openssl rand -base64 48`.
+Use URL-safe values for credentials embedded in connection URLs. Generate the PostgreSQL password with `openssl rand -hex 32`. Keep the provider encryption key separate from database backups. See `production.env.example` for additional settings.
 
 ```bash
 # 4. Start everything (Postgres, Django, translation worker, web app + HTTPS)
@@ -71,5 +72,11 @@ docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
 ## Notes
 
 - Only ports 80/443 need to be open; LiveKit media goes through LiveKit Cloud.
-- Back up the `pgdata` volume (accounts, call metadata, usage). No audio or transcripts are stored.
-- To stop all AI spending immediately: set `TRANSLATION_ENABLED=false` and `docker compose … up -d worker backend`.
+- Use the [paired database and media backup and recovery guide](RECOVERY.md). Validate an isolated restore, playback, access controls and deletion before launch.
+- The translation switch controls calls. Check assistant, quick translation and meeting jobs separately when limiting provider costs.
+
+## Service monitoring
+
+Open the staff dashboard at /admin. It checks the database and cache and refreshes recent failure counts every minute. Configure REDIS_URL across all API workers for shared counters. Local memory is per process. Counts cover the current and previous 11 five-minute intervals and can reset after eviction or a cache restart. Use the displayed time range when investigating.
+
+Use an independent uptime monitor for /api/health/ and alert operators on repeated timeouts or HTTP 503. The dashboard cannot alert during an outage. The probe checks database connectivity and cache read/write. It does not test LiveKit, telephony, email or AI providers. In backend logs, look for api_failure and monitoring_write_failed. These events contain category and optionally HTTP status. Keep general server logs private and apply retention separately.

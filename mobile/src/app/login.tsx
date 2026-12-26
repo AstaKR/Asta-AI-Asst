@@ -1,3 +1,4 @@
+import { useEmailCode } from "../lib/useEmailCode";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -16,14 +17,17 @@ export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [sentTo, setSentTo] = useState("");
+  const otp = useEmailCode();
+  const { sentTo, code } = otp;
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const send = () => run(async () => {
+    otp.begin(await api.requestPasswordReset(email.trim()));
+  }, "Could not send the code");
 
   async function run(fn: () => Promise<void>, fallback: string) {
     setBusy(true);
@@ -42,8 +46,8 @@ export default function Login() {
     setMode(next);
     setError("");
     setNotice("");
-    setSentTo("");
-    setCode("");
+    otp.begin();
+
     setPassword("");
   }
 
@@ -52,7 +56,7 @@ export default function Login() {
       const { token, ...user } =
         mode === "login"
           ? await api.login(username.trim(), password)
-          : await api.register(username.trim(), password, email.trim(), name.trim() || undefined, phone.trim());
+          : await api.register(username.trim(), password, email.trim(), name.trim() || undefined);
       await signIn(token, user);
       // New accounts land on Settings so they can confirm their email (needed to reset a forgotten password).
       router.replace(mode === "register" ? "/settings" : "/home");
@@ -104,18 +108,20 @@ export default function Login() {
                     label="Send code"
                     busy={busy}
                     disabled={!email.includes("@")}
-                    onPress={() => run(async () => setSentTo((await api.requestPasswordReset(email.trim())).sent_to), "Could not send the code")}
+                    onPress={send}
                   />
                 </>
               ) : (
                 <>
                   <Muted style={{ marginBottom: 12 }}>If that email is confirmed on an account, a code was sent to {sentTo}.</Muted>
-                  <Field label="6-digit code" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" value={code} onChangeText={setCode} maxLength={8} />
-                  <Field label="New password (8+ characters)" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" value={password} onChangeText={setPassword} maxLength={128} />
+                  <Muted style={{marginBottom:8}}>{otp.hint}</Muted>
+          <Field label="Email code" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" value={code} onChangeText={otp.enter} />
+                  <Field label="New password (8+ characters)" secureTextEntry={!visible} autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" value={password} onChangeText={setPassword} maxLength={128} />
+                  <Pressable accessibilityRole="button" style={{minHeight:44}} onPress={() => setVisible(!visible)}><Text style={link}>{visible ? "Hide password" : "Show password"}</Text></Pressable>
                   <Button
                     label="Set new password"
                     busy={busy}
-                    disabled={code.trim().length < 4 || password.length < 8}
+                    disabled={otp.expired || code.trim().length < 4 || password.length < 8}
                     onPress={() =>
                       run(async () => {
                         await api.confirmPasswordReset(email.trim(), code.trim(), password);
@@ -124,10 +130,11 @@ export default function Login() {
                       }, "Could not reset the password")
                     }
                   />
-                  <Button label="Use a different email" variant="secondary" onPress={() => setSentTo("")} style={{ marginTop: 10 }} />
+                  <Button label={otp.resendLabel} variant="secondary" disabled={busy || otp.wait > 0} onPress={send} style={{ marginTop: 10 }} />
+          <Button label="Use a different email" variant="secondary" disabled={busy} onPress={() => go("reset")} style={{ marginTop: 10 }} />
                 </>
               )}
-              <Pressable onPress={() => go("login")} style={{ marginTop: 14 }}>
+              <Pressable disabled={busy} onPress={() => go("login")} style={{ marginTop: 14 }}>
                 <Text style={link}>Back to sign in</Text>
               </Pressable>
             </View>
@@ -146,7 +153,6 @@ export default function Login() {
               {!isLogin ? (
                 <Field label="Email" placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" value={email} onChangeText={setEmail} maxLength={254} />
               ) : null}
-              {!isLogin ? <Field label="Mobile number" keyboardType="phone-pad" autoComplete="tel" placeholder="98765 43210" value={phone} onChangeText={setPhone} maxLength={20} /> : null}
               {!isLogin ? <Field label="Display name (optional)" value={name} onChangeText={setName} maxLength={60} /> : null}
               <Field
                 label={isLogin ? "Password" : "Password (8 or more characters)"}
@@ -170,7 +176,7 @@ export default function Login() {
                 label={isLogin ? "Sign in" : "Create account"}
                 onPress={submit}
                 busy={busy}
-                disabled={username.trim().length < 3 || password.length < (isLogin ? 1 : 8) || (!isLogin && (!email.includes("@") || phone.trim().length < 8))}
+                disabled={username.trim().length < 3 || password.length < (isLogin ? 1 : 8) || (!isLogin && !email.includes("@"))}
               />
             </View>
           )}

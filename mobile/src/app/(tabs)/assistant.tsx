@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
 
 import { ApiError, assistantApi, quickSpeakApi } from "../../api";
+import { useAuth } from "../../auth";
 import { AstaBot } from "../../components/AstaBot";
 import { Banner, Muted, colors, styles, Icon } from "../../components/ui";
 import { useQuickTranslate } from "../../hooks/useQuickTranslate";
@@ -23,7 +24,9 @@ const MAX_SPEAK_CHARS = 1000;
 /** AI language assistant (Claude, or a local model on the server). The conversation stays on the phone; the server does not store it. */
 export default function AssistantScreen() {
   const [config, setConfig] = useState<AssistantConfig | null>(null);
-  const [language, setLanguage] = useState("en");
+  const {user} = useAuth();
+  const [attempt,setAttempt] = useState(0);
+  const [language, setLanguage] = useState(user?.preferences.spoken_language.split("-")[0] || "en");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -50,8 +53,11 @@ export default function AssistantScreen() {
   }, [stopVoice, discard]));
 
   useEffect(() => {
-    assistantApi.config().then(setConfig).catch(() => setError("Could not reach the server."));
-  }, []);
+    let active = true;
+    assistantApi.config().then(data => { if (active) setConfig(data); })
+      .catch(() => { if (active) setError("Could not reach the server."); });
+    return () => { active = false; };
+  }, [attempt]);
 
   async function send(text: string) {
     const content = text.trim();
@@ -72,7 +78,7 @@ export default function AssistantScreen() {
       setMessages([...next, { role: "assistant", content: reply }]);
     } catch (err) {
       setMessages(messages); // take the unanswered question back out so it can be retried
-      setDraft(content);
+      setDraft(text);
       setError(err instanceof ApiError ? err.message : "The assistant could not answer.");
     } finally {
       setSending(false);
@@ -135,7 +141,7 @@ export default function AssistantScreen() {
             </Pressable>
           ))}
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <AstaBot active={!!mood} mood={mood} />
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 20, fontWeight: "700", color: colors.ink }}>Asta</Text>
@@ -145,6 +151,9 @@ export default function AssistantScreen() {
             <Text style={{ color: colors.brand }}>New chat</Text>
           </Pressable>}
         </View>
+        {!config && error && <Pressable accessibilityRole="button" style={{minHeight:44,justifyContent:"center"}} onPress={() => { setError(""); setAttempt(v => v+1); }}>
+          <Text style={{color:colors.brand,fontWeight:"600"}}>Retry connection</Text>
+        </Pressable>}
         {shownError ? <Banner tone="danger">{shownError}</Banner> : null}
       </View>
 
@@ -164,7 +173,7 @@ export default function AssistantScreen() {
                 <Icon name="arrow-forward-outline" size={18} color={colors.brand}/>
               </Pressable>
             ))}
-                      <Muted style={{marginTop:12}}>Voice clips are sent for transcription. Sending a question shares chat history with the AI service.</Muted>
+                  <Muted style={{marginTop:12}}>Voice clips are sent for transcription. Sending a question shares chat history with the AI service.</Muted>
           </View>
         }
         keyboardShouldPersistTaps="handled"
@@ -212,6 +221,7 @@ export default function AssistantScreen() {
           {mic.busy ? <Text style={{ color: colors.accent }}>…</Text> : <Icon name={mic.recording ? "stop" : "mic-outline"} size={22} color={mic.recording ? "#fff" : colors.accent} />}
         </Pressable>
         <TextInput
+          accessibilityLabel="Ask Asta"
           value={draft}
           onChangeText={setDraft}
           placeholder={mic.recording ? "Listening…" : "Ask the assistant…"}

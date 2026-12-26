@@ -30,3 +30,14 @@ it("does not accept an HTML fallback as a logged-in user", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("<html></html>")));
   await expect(api.login("example", "test-only")).rejects.toThrow("Unexpected response");
 });
+
+it("rejects an HTML fallback on app pages before it reaches the screen", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("<html></html>")));
+  await expect(api.rooms()).rejects.toThrow("Unexpected response");
+});
+
+it("accepts a successful sign out without a response body", async () => {
+  vi.stubGlobal("document", { cookie: "csrftoken=test" });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+  await expect(api.logout()).resolves.toBeUndefined();
+});

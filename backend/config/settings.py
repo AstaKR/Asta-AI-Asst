@@ -65,6 +65,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "adminpanel.monitoring.FailureMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -95,7 +96,7 @@ TEMPLATES = [
 ]
 
 _db_url = env("DATABASE_URL", "sqlite:///db.sqlite3")
-if _db_url.startswith("sqlite:///") and not _db_url.startswith("sqlite:////"):
+if _db_url != "sqlite:///:memory:" and _db_url.startswith("sqlite:///") and not _db_url.startswith("sqlite:////"):
     # Resolve relative SQLite paths against backend/
     _db_url = f"sqlite:///{(BASE_DIR / _db_url.removeprefix('sqlite:///')).as_posix()}"
 DATABASES = {"default": dj_database_url.parse(_db_url, conn_max_age=60)}
@@ -177,7 +178,10 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": "60/minute",
         "user": "300/minute",
+        "client_crash": "6/minute",
         "auth": env("AUTH_RATE", "60/hour"),
+        "sms_send": env("SMS_SEND_RATE", "5/hour"),
+        "sms_check": env("SMS_CHECK_RATE", "20/hour"),
         "otp": env("OTP_RATE", "10/hour"),
         "room_create": env("ROOM_CREATE_RATE", "10/hour"),
         "token": env("TOKEN_RATE", "30/hour"),
@@ -354,3 +358,10 @@ ASSISTANT_MAX_CONVERSATION_CHARS = env_int("ASSISTANT_MAX_CONVERSATION_CHARS", 2
 ASSISTANT_MAX_IMAGE_MB = env_int("ASSISTANT_MAX_IMAGE_MB", 5)  # Claude's per-image limit
 ASSISTANT_DAILY_REQUESTS_PER_USER = env_int("ASSISTANT_DAILY_REQUESTS_PER_USER", 100)
 ASSISTANT_DAILY_REQUESTS = env_int("ASSISTANT_DAILY_REQUESTS", 500)
+
+# Optional mobile verification. Credentials stay on the server.
+TWILIO_ACCOUNT_SID = env("TWILIO_ACCOUNT_SID", "").strip()
+TWILIO_AUTH_TOKEN = env("TWILIO_AUTH_TOKEN", "").strip()
+TWILIO_VERIFY_SERVICE_SID = env("TWILIO_VERIFY_SERVICE_SID", "").strip()
+SMS_ALLOWED_PREFIXES = env_list("SMS_ALLOWED_PREFIXES", "+91")
+SMS_DAILY_LIMIT = env_int("SMS_DAILY_LIMIT", 100)

@@ -3,6 +3,10 @@
 How to use: paste **PART A** first. Wait for ChatGPT to confirm. Then paste **PART B1, B2, B3, B4** one at a time
 (each is a batch of pages). If you want pictures, add "Also create a mockup image for each screen" to a batch.
 
+> **Before reusing this prompt (2026-12-26):** section 3 describes the "chai stall" look that is still live from `main`. The branch
+> `restyle-rest-of-screens` already moved to a clean blue and white look (tokens in `frontend/src/index.css`). Page B1.5, the
+> mobile-number gate, no longer exists there: a number is optional and added in Settings.
+
 ---
 
 ## PART A: master brief (paste this first)
@@ -18,7 +22,7 @@ translation in a natural voice, with optional subtitles. It works as a website a
 Main languages: Tamil, Hindi, English (plus Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Telugu).
 
 What it does:
-- Free app-to-app calls: dial a username, a saved contact, or a mobile number that someone saved in the app.
+- Free app-to-app calls: dial a username, a saved contact, or a verified mobile number.
 - Invite-code calls: start a call, share a code or link, the other person joins from any browser.
 - Instant translate (type or speak), Face to face (one phone shared by two people), Photo translate (menus,
   signs, letters), an AI assistant ("how do I say this?").
@@ -94,7 +98,7 @@ Design these pages using the brief above.
 
 3. Sign in and Sign up (one page with a switch):
    Sign in: username or email, password, forgot-password link. Sign up: display name, username, email,
-   password, mobile number (required, explain "friends call you on it"), preferred languages.
+   password and preferred languages. Optional SMS verification belongs in Settings.
    Friendly error messages, show/hide password, rate-limit message.
 
 4. Join by invite link ("/join/CODE"):
@@ -178,8 +182,7 @@ Design these pages using the brief above.
 4. Meeting detail ("/meetings/ID"): title, audio player, tabs: Summary, Transcript, Translation, Actions.
    Share, export to PDF, delete. A print layout page for A4 ("/meetings/ID/print").
 
-5. Settings ("/settings"): mobile number card (save or remove; "the first account to save a number keeps
-   it"), name, languages (what I speak, what I hear), voice and preview, original-voice volume (Off, 15,
+5. Settings ("/settings"): mobile number verification (send SMS, verify, change or remove), name, languages (what I speak, what I hear), voice and preview, original-voice volume (Off, 15,
    50, 100), show subtitles, sound on keypad, plan and usage card (minutes used, limit, upgrade), sign out,
    server address (phone app only), delete account.
 

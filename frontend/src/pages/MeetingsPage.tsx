@@ -1,3 +1,4 @@
+import { Loading } from "../components/Loading";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -104,7 +105,7 @@ export function MeetingsPage() {
           <input type="date" className="field" value={filters.date_to ?? ""} onChange={(e) => set({ date_to: e.target.value })} aria-label="To date" />
         </div>
       </div>}
-      {!data && !error && <p role="status" className="py-6 text-muted">Loading meetings…</p>}
+      {!data && !error && <Loading label="Loading meetings…"/>}
       {error && (
         <div className="mt-4">
           <ErrorBanner message={error} />

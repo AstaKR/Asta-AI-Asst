@@ -1,5 +1,22 @@
 # Test report
 
+## Latest automated run: 2026-12-26, branch `restyle-rest-of-screens` with its uncommitted work
+
+| Suite | Result |
+|---|---|
+| Backend | **326 passed** |
+| Worker | **86 passed** |
+| Backup tool | passed |
+| Migration check | no missing migrations |
+| Web: type check, tests, build | clean, **78 passed**, built |
+| Mobile: type check, lint | clean |
+| Trial join with `main` (throwaway copy, merge migration added), backend only | **359 passed** |
+
+Third-party services were mocked. No real call, SMS, push or paid AI request was made, and no screen was opened.
+Everything below is the October record, kept for its real-server and real-Sarvam measurements.
+
+## October 2026
+
 Environment: Windows 11 Pro, Python 3.14.7, Node 24.21, LiveKit server 1.13.10 (`--dev`, localhost),
 livekit 1.1.20 / livekit-agents 1.8.8, Django 6.1.2, React 19.2, Vite 7.1. Date: 2026-10-21.
 

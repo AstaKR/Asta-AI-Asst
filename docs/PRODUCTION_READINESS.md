@@ -1,7 +1,6 @@
 # Known limitations, privacy, costs and production checklist
 
-**This build is a working prototype, not production-ready.** Real AI translation has not yet been verified
-end to end with credentials and real users (see [TEST_REPORT.md](TEST_REPORT.md)).
+**Recommendation: hold public launch.** See the [current launch audit](LAUNCH_AUDIT.md) for checks run locally and remaining release gates.
 
 ## Known limitations
 
@@ -16,24 +15,23 @@ end to end with credentials and real users (see [TEST_REPORT.md](TEST_REPORT.md)
 - `SARVAM_STT_API=legacy` and `SARVAM_TTS_MODE=stream` are implemented from docs but have lower confidence.
 - Local `livekit-server --dev` is not reachable from other devices without network configuration; use LiveKit Cloud
   or a properly deployed server for real two-device calls.
-- Accounts are username/password plus an email address. The email is confirmed in Settings with a mailed code, and a forgotten password is reset by a code mailed to the confirmed address (the server needs SMTP settings: `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`). Users with no confirmed email need an administrator. No SMS and no social login. Mobile numbers that route phone calls are set by an administrator.
-- Usage limits are global per deployment (budget protection), not per user.
+- Signup requires username, password and email. Email recovery requires confirmation and SMTP. Mobile numbers are optional. Only verified numbers route calls or match contacts. See [SMS verification rollout](PHONE_VERIFICATION.md).
+- Deployment-wide budgets and user plan allowances both apply.
 - Browser support: tested build targets evergreen browsers; output-device selection works only where
   `setSinkId` exists (Chrome/Edge). Mobile Safari autoplay requires the "Tap to enable call audio" button.
 
 ## Security & privacy defaults
 
-- Secrets only in `.env` (git-ignored); `.env.example` contains placeholders. Browser never sees LiveKit or Sarvam keys.
-- LiveKit tokens: 10-minute TTL, one room, microphone-only publishing, no data publishing, no self-metadata changes.
+- Backend credentials can come from environment variables or encrypted provider settings. Keep environment files and the provider encryption key out of images and version control.
+- LiveKit tokens default to 10 minutes and one room. Clients may publish the microphone plus the camera in video rooms. Data publishing and self-metadata changes are disabled.
   Membership is checked server-side before issuing tokens; rooms are capped at 2 humans + 1 agent.
 - Agent dispatch is explicit (by agent name, via token room config) — the worker joins only backend-created rooms.
 - Translated tracks are permissioned per listener at the SFU.
 - Session cookies are HttpOnly + SameSite=Lax; CSRF enforced; production enables Secure cookies, HSTS, SSL redirect.
-- Rate limits: register/login 20/h, room creation 10/h, tokens 30/h, general 300/min per user.
+- Login failures are counted per username and client address. Use the shared cache in multi-process deployments. Check the deployed throttle settings against expected use.
 - Internal usage endpoint requires `X-Worker-Secret` (constant-time compare) and is disabled if unset.
-- **No recording. No audio or transcript storage.** Only counters and latency statistics are stored. Logs never
-  contain transcript text or audio; the worker logs latency numbers and error classes only.
-- Subtitles travel over LiveKit data packets addressed only to the two participants and are not persisted.
+- A call can be saved after all participants agree. CALL_RECORDING_ENABLED controls audio capture for consented calls. Already saved text remains after consent is withdrawn.
+- Meeting uploads, live sessions and consented calls may produce private audio, transcripts, translations and notes. The database and media volume must both be covered by backup and deletion procedures.
 
 ### External AI processing (disclose to users)
 
@@ -42,19 +40,16 @@ and the recognised text is sent for translation and speech synthesis. Sarvam's o
 apply — review them (and your organisation's policy, and India's DPDP Act obligations) before real use. The UI shows
 an AI-translation notice on the language-selection screens and the call screen shows when translation is active.
 
-### Before enabling recording or transcript retention (not implemented)
+### Recording checks before release
 
-Require explicit opt-in consent from **both** participants before the call starts, show a persistent recording
-indicator, store consent records (who, when, what), define retention/deletion periods, encrypt at rest, and restrict
-access. Do not add this without legal review.
+Test consent, withdrawal, deletion and playback with two test accounts. Verify the recording indicator on both clients. Document who can access stored material, retention periods, and how deletion affects backups. Review the actual provider and storage configuration before publishing privacy claims.
 
 ## Cost control (implemented)
 
 Per-call duration limit · max participants · local silence gate before STT · no TTS/translation for empty, duplicate
 or same-language text · per-call STT/translate/TTS caps · global daily caps · backend-confirmed usage every 15 s ·
 credit exhaustion stops processing without retries · `TRANSLATION_ENABLED=false` kill switch · usage dashboard
-(*Settings → Usage*) and per-call summary. To stop all paid usage immediately: set `TRANSLATION_ENABLED=false`
-(or remove `SARVAM_API_KEY`) and restart the worker.
+(*Settings → Plan & usage*) and per-call summary. Review individual provider settings and spending limits for calls, quick translation, meetings and the assistant. The call translation switch alone does not establish that every provider is disabled.
 
 ## Production checklist
 

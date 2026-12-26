@@ -7,7 +7,7 @@ import { Reveal } from "../components/warm/Reveal";
 import { WarmShell } from "../components/warm/WarmShell";
 
 const STEPS = [
-  { icon: PhoneIcon, title: "Save your mobile number", body: "Friends call you on it. Add it once in Settings. It stays yours.", to: "/settings", cta: "Open Settings", tint: "bg-butter" },
+  { icon: PhoneIcon, title: "Calls by number", body: "Verify your number by SMS in Settings when available. Friends can also call you by username.", to: "/settings", cta: "Open Settings", tint: "bg-butter" },
   { icon: GlobeIcon, title: "Pick your languages", body: "Choose the language you speak and the language you want to hear. They can be different.", to: "/dial", cta: "Choose on Dial", tint: "bg-mist" },
   { icon: KeypadIcon, title: "Dial a name or number", body: "Type a username or mobile number, or tap someone from Contacts. Import your phone contacts to find friends already here.", to: "/dial?tab=contacts", cta: "Open Contacts", tint: "bg-blush" },
   { icon: MicIcon, title: "Talk, then pause", body: "Say one sentence, pause for a breath, and the translation plays for them. Keep each sentence short.", to: "/dial", cta: "Make a call", tint: "bg-saffron" },

@@ -148,7 +148,7 @@ def _user_row(u) -> dict:
         "id": u.id,
         "name": _name(u),
         "username": u.username,
-        "phone": phone.number if phone else None,
+        "phone": phone.number if phone and phone.verified_at else None,
         "is_active": u.is_active,
         "is_staff": u.is_staff,
         "date_joined": u.date_joined.isoformat(),
@@ -167,7 +167,7 @@ class UsersView(APIView):
     def get(self, request):
         qs = User.objects.filter(service_for__isnull=True).select_related("phone").order_by("-date_joined")
         if q := request.query_params.get("q", "").strip():
-            qs = qs.filter(Q(username__icontains=q) | Q(phone__number__icontains=q) | Q(language_preference__display_name__icontains=q))
+            qs = qs.filter(Q(username__icontains=q) | Q(phone__number__icontains=q, phone__verified_at__isnull=False) | Q(language_preference__display_name__icontains=q))
         pager = UserPage()
         page = pager.paginate_queryset(qs, request, view=self)
         return pager.get_paginated_response([_user_row(u) for u in page])

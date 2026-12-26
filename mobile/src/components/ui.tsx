@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from "react-native";
 
 // Shared palette for calls, tools and account screens.
@@ -50,15 +50,12 @@ export function Screen({ children, style }: { children: ReactNode; style?: ViewS
   return <View style={[styles.screen, style]}>{children}</View>;
 }
 
-/**
- * A paper card with an ink outline and a hard offset shadow, like a sticker. The shadow is a second rounded box
- * behind the card (React Native cannot draw a sharp shadow), so it looks the same on every Android version.
- */
+/** Shared surface. An offset can be requested for illustrated tiles. */
 export function Sticker({
   children,
   style,
   radius = 18,
-  offset = 2,
+  offset = 0,
   bg = colors.surface,
   shadow = colors.line,
   pressed = false,
@@ -76,10 +73,10 @@ export function Sticker({
   const shift = pressed ? Math.min(2, offset) : 0;
   return (
     <View style={[{ marginRight: offset, marginBottom: offset }, outer]}>
-      <View style={{ position: "absolute", left: offset - shift, top: offset - shift, right: -offset + shift, bottom: -offset + shift, borderRadius: radius, backgroundColor: shadow }} />
+      {offset > 0 && <View style={{ position: "absolute", left: offset - shift, top: offset - shift, right: -offset + shift, bottom: -offset + shift, borderRadius: radius, backgroundColor: shadow }} />}
       <View
         style={[
-          { backgroundColor: bg, borderWidth: 1, borderColor: colors.line, borderRadius: radius, transform: [{ translateX: shift }, { translateY: shift }] },
+          { backgroundColor: bg, opacity: pressed ? 0.82 : 1, borderWidth: 1, borderColor: bg === colors.surface ? colors.line : "transparent", borderRadius: radius, transform: [{ translateX: shift }, { translateY: shift }] },
           style,
         ]}
       >
@@ -115,7 +112,7 @@ export function Button(props: { label: string; onPress: () => void; variant?: Va
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.label} accessibilityState={{ disabled: !!(props.disabled || props.busy), busy: !!props.busy }} onPress={props.onPress} disabled={props.disabled || props.busy} style={[{ opacity: props.disabled ? 0.5 : 1 }, props.style]}>
       {({ pressed }) => (
-        <Sticker bg={bg} radius={14} offset={2} pressed={pressed} style={{ minHeight: 50, alignItems: "center", justifyContent: "center", paddingHorizontal: 10, paddingVertical: 10 }}>
+        <Sticker bg={bg} radius={12} offset={0} pressed={pressed} style={{ minHeight: 50, alignItems: "center", justifyContent: "center", paddingHorizontal: 10, paddingVertical: 10 }}>
           {props.busy ? (
             <ActivityIndicator color={fg} />
           ) : (
@@ -132,7 +129,8 @@ export function Button(props: { label: string; onPress: () => void; variant?: Va
 
 /** Labelled text box. `hint` is always-visible help; `error` shows under the box and is announced. */
 export function Field(props: TextInputProps & { label: string; hint?: string; error?: string }) {
-  const { label, hint, error, style, ...rest } = props;
+  const { label, hint, error, style, onFocus, onBlur, ...rest } = props;
+  const [focused,setFocused] = useState(false);
   return (
     <View style={{ marginBottom: 14 }}>
       <Text style={styles.label}>{label}</Text>
@@ -140,7 +138,9 @@ export function Field(props: TextInputProps & { label: string; hint?: string; er
         placeholderTextColor={colors.muted}
         accessibilityLabel={label}
         accessibilityHint={hint}
-        style={[styles.input, error ? { borderColor: colors.danger } : null, style]}
+        onFocus={event => { setFocused(true); onFocus?.(event); }}
+        onBlur={event => { setFocused(false); onBlur?.(event); }}
+        style={[styles.input, style, focused && {borderColor:colors.brand,backgroundColor:"#F2F5FF"}, error ? {borderColor:colors.danger} : null]}
         {...rest}
       />
       {error ? (
@@ -189,19 +189,20 @@ export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas, padding: 16 },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
     padding: 16,
     marginBottom: 14,
   },
-  title: { fontSize: 26, fontFamily: fonts.display, color: colors.ink, marginBottom: 6 },
+  title: { fontSize: 26, lineHeight:34, fontFamily: fonts.display, color: colors.ink, marginBottom: 6 },
   muted: { fontSize: 14, color: colors.muted, lineHeight: 20, fontFamily: fonts.sans },
-  label: { fontSize: 14, fontFamily: fonts.sansBold, color: colors.ink, marginBottom: 6 },
+  label: { fontSize: 14, lineHeight:20, fontFamily: fonts.sansBold, color: colors.ink, marginBottom: 6 },
   eyebrow: { fontSize: 12, fontFamily: fonts.sansBold, color: colors.chilliText, letterSpacing: 1.6, textTransform: "uppercase", marginBottom: 8 },
   input: {
     borderWidth: 1,
-    borderColor: "#8694AB",
+    minHeight:48,
+    borderColor: "#7888A2",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 11,
@@ -210,7 +211,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   button: { minHeight: 50, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 18 },
-  buttonText: { fontSize: 16, fontFamily: fonts.sansBold },
+  buttonText: { fontSize: 16, lineHeight:22, fontFamily: fonts.sansBold },
   banner: { borderRadius: 14, padding: 12, marginBottom: 10, borderWidth: 1.5 },
   chip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, alignSelf: "flex-start", borderWidth: 1.5 },
 });

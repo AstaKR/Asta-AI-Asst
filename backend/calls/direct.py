@@ -40,14 +40,14 @@ class DirectError(Exception):
 
 
 def find_user(target: str):
-    """A username, or a mobile number saved on an account."""
+    """A username, or a verified mobile number."""
     target = (target or "").strip()
     if re.fullmatch(r"[+\d\s\-().]{8,20}", target):
         try:
             number = numbers.normalize(target)
         except numbers.InvalidNumber as exc:
             raise DirectError(str(exc)) from exc
-        phone = PhoneNumber.objects.select_related("user").filter(number=number).first()
+        phone = PhoneNumber.verified().select_related("user").filter(number=number).first()
         user = phone.user if phone else None
     else:
         user = get_user_model().objects.filter(username__iexact=target.lstrip("@")).first()

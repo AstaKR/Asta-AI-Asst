@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Loading } from "../components/Loading";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { api, meetingsApi } from "../api";
@@ -16,28 +17,29 @@ export function StartPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [meetings, setMeetings] = useState<MeetingListItem[]>([]);
   const [history, setHistory] = useState({ calls: "loading", meetings: "loading" });
+  const loaded = useRef(new Set<string>());
   const [retry, setRetry] = useState(0);
 
 
   useEffect(() => {
+    if (loaded.current.has(recent)) return;
     let active = true;
-    function status(key: "calls" | "meetings", value: string) {
-      if (active) setHistory((current) => ({ ...current, [key]: value }));
+    function status(value: string) {
+      if (active) setHistory(current => ({ ...current, [recent]: value }));
     }
-    setHistory({ calls: "loading", meetings: "loading" });
-    api.rooms().then((data) => {
-      if (active) setRooms(data);
-      status("calls", "ready");
-    }).catch(() => status("calls", "error"));
-    meetingsApi.list({ page: 1 }).then((data) => {
-      if (active) setMeetings(data.results.slice(0, 4));
-      status("meetings", "ready");
-    }).catch(() => status("meetings", "error"));
+    status("loading");
+    const fetchHistory = recent === "calls"
+      ? api.rooms(5).then(data => { if (active) setRooms(data); })
+      : meetingsApi.list({ page: 1 }).then(data => { if (active) setMeetings(data.results.slice(0, 4)); });
+    fetchHistory.then(() => {
+      if (active) loaded.current.add(recent);
+      status("ready");
+    }).catch(() => status("error"));
     return () => { active = false; };
-  }, [retry]);
+  }, [recent, retry]);
 
   function historyNotice(key: "calls" | "meetings") {
-    return history[key] === "loading" ? <p role="status" className="mt-4 text-muted">Loading {key}…</p> : (
+    return history[key] === "loading" ? <Loading label={`Loading ${key}…`}/> : (
       <div role="alert" className="mt-4 flex flex-wrap items-center gap-3">
         Couldn’t load recent {key}.
         <button className="btn-secondary" onClick={() => setRetry((n) => n + 1)}>Try again</button>

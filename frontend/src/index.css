@@ -387,3 +387,41 @@ body {
 .workspace:has(.asta-desk) main { padding-top: clamp(1.5rem, 5vh, 4rem); }
 .workspace:has(.asta-desk) .btn-ghost { color: var(--color-ink); }
 .workspace:has(.asta-desk) .btn-secondary { border-color: var(--color-edge); }
+
+.workspace {color:var(--color-ink)}
+.workspace-menu {
+  margin:auto auto 0; width:min(100%,32rem); max-width:100%; max-height:90dvh;
+  border:0; padding:0; background:var(--color-surface); color:var(--color-ink);
+  border-radius:24px 24px 0 0; box-shadow:0 -12px 50px #050b2026;
+}
+.workspace-menu::backdrop {background:#0b132c80}
+html:has(.workspace-menu[open]) {overflow:hidden}
+.workspace-skip {position:fixed;top:8px;left:8px;z-index:60;transform:translateY(-160%);background:var(--color-surface);padding:12px 20px;border-radius:12px}
+.workspace-skip:focus {transform:none}
+#workspace-content {scroll-margin-top:80px;outline:none}
+.workspace main :is(a,button,input,select,textarea) {scroll-margin-block:84px calc(84px + env(safe-area-inset-bottom))}
+.workspace .call-setup .toggle-row {background:transparent;border:0;border-radius:0;padding:12px 0;transform:none}
+.workspace .call-setup .toggle-track {background:#73829a;border-color:transparent}
+.workspace .call-setup .toggle-track span {background:white;border:0}
+.workspace .call-setup .toggle-row:has(input:checked) .toggle-track {background:#394abd}
+.workspace .call-setup .toggle-row > span:first-of-type {border:0;background:var(--color-brand-soft);color:var(--color-brand)}
+.workspace :is(.btn-primary,.btn-secondary,.btn-ghost,.btn-danger):active:not(:disabled) {transform:scale(.98)}
+.workspace :is(.btn-primary,.btn-secondary,.btn-ghost,.btn-danger) {line-height:1.4}
+[data-theme="dark"] .workspace {color-scheme:dark}
+[data-theme="dark"] .workspace .bg-brand.text-white {background-color:#4656c8}
+@media(max-width:640px){
+  .workspace main :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select.field) {font-size:max(16px,1rem)}
+  .workspace .call-setup fieldset button {min-width:0}
+}
+@media(prefers-reduced-motion:no-preference){
+  .workspace-menu[open] {animation:menu-in .22s ease-out}
+  @keyframes menu-in {from{transform:translateY(24px);opacity:.4}}
+}
+.loading-wave {display:inline-flex;height:24px;align-items:center;gap:3px;color:var(--color-brand)}
+.loading-wave i {height:8px;width:3px;border-radius:4px;background:currentColor}
+.loading-wave i:nth-child(even){height:14px;animation-delay:-.35s}
+.loading-wave i:nth-child(3){height:21px;animation-delay:-.2s}
+@media(prefers-reduced-motion:no-preference) {
+  .loading-wave i {animation:loading-voice .72s ease-in-out infinite alternate}
+  @keyframes loading-voice {to {transform:scaleY(.35);opacity:.55}}
+}

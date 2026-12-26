@@ -2,8 +2,8 @@ import hmac
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
-from django.db import transaction
+from django.contrib.auth import get_user_model, authenticate, login, logout, update_session_auth_hash
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -14,10 +14,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
+from . import sms
 from . import mail
 from . import push
 from . import throttle as login_throttle
-from .models import OTPChallenge, PhoneNumber, PushDevice, VerifiedEmail, get_preference
+from .models import OTPChallenge, PushDevice, VerifiedEmail, get_preference
 from .serializers import (
     ChangePasswordSerializer,
     LoginSerializer,
@@ -58,7 +59,7 @@ class RegisterView(APIView):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        _send_code(user.email, mail.VERIFY)  # best effort: the account works even if the mail cannot be sent
+        _send_code(user.email, mail.VERIFY, user)  # best effort: the account works even if the mail cannot be sent
         login(request, user)
         return Response(_with_token(request, user, user_payload(user)), status=status.HTTP_201_CREATED)
 
@@ -98,7 +99,7 @@ class LogoutView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-def _send_code(email: str, purpose: str):
+def _send_code(email: str, purpose: str, owner):
     """Creates and mails a code. Returns an error Response, or None when it was sent."""
     if not mail.email_configured():
         return Response({"detail": "Email is not set up on this server yet. Ask an administrator.", "code": "email_not_configured"}, status=503)
@@ -112,21 +113,29 @@ def _send_code(email: str, purpose: str):
         wait = settings.OTP_RESEND_SECONDS - int((now - last.created_at).total_seconds())
         return Response({"detail": f"Please wait {wait} s before requesting another code.", "code": "otp_wait"}, status=429)
     code = mail.generate_code()
-    with transaction.atomic():
-        OTPChallenge.objects.filter(target=target, consumed=False).update(consumed=True)
-        OTPChallenge.objects.create(target=target, code_hash=mail.hash_code(target, code), expires_at=mail.expiry())
+    # Keep an earlier working code valid until the mail backend accepts its replacement.
+    challenge = OTPChallenge.objects.create(owner=owner, target=target, consumed=True,
+                                            code_hash=mail.hash_code(target, code), expires_at=mail.expiry())
     try:
         mail.send_code(email, code, purpose)
-    except Exception:  # SMTP down, wrong password...: log the error class only, never the address or code
-        mail.log.exception("Could not send a %s email", purpose)
+    except Exception as exc:
+        mail.log.error("Could not send a %s email (%s)", purpose, type(exc).__name__)
+        challenge.delete()
         return Response({"detail": "The email could not be sent. Try again in a moment.", "code": "email_failed"}, status=502)
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().get(pk=owner.pk)
+        active = OTPChallenge.objects.filter(owner=owner, target__startswith=purpose + ":", consumed=False)
+        if not active.filter(pk__gt=challenge.pk).exists():
+            active.update(consumed=True)
+            challenge.consumed = False
+            challenge.save(update_fields=["consumed"])
     return None
 
 
-def _consume_code(target: str, code: str):
+def _consume_code(target: str, code: str, owner):
     """Checks and burns a code. Returns an error Response, or None when the code was right.
     Call inside transaction.atomic() so the row lock holds."""
-    challenge = OTPChallenge.objects.select_for_update().filter(target=target, consumed=False, expires_at__gt=timezone.now()).first()
+    challenge = OTPChallenge.objects.select_for_update().filter(owner=owner, target=target, consumed=False, expires_at__gt=timezone.now()).first()
     if challenge is None:
         return Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
     if challenge.attempts >= settings.OTP_MAX_ATTEMPTS:
@@ -147,7 +156,7 @@ def _sent(email: str) -> Response:
 
 
 class EmailVerifyRequestView(APIView):
-    """Signed-in user: mail a code to their email address. Sending `email` first saves a new address on the account."""
+    """Only replace the recovery address once the new mailbox is confirmed."""
 
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "otp"
@@ -158,11 +167,7 @@ class EmailVerifyRequestView(APIView):
         email = data.validated_data["email"]
         if VerifiedEmail.objects.filter(email=email).exclude(user=request.user).exists():
             return Response({"detail": "That email is already used by another account.", "code": "email_taken"}, status=409)
-        if email != request.user.email.lower():
-            request.user.email = email
-            request.user.save(update_fields=["email"])
-            VerifiedEmail.objects.filter(user=request.user).delete()  # a changed address must be proven again
-        error = _send_code(email, mail.VERIFY)
+        error = _send_code(email, mail.VERIFY, request.user)
         return error or _sent(email)
 
 
@@ -173,17 +178,25 @@ class EmailVerifyConfirmView(APIView):
     def post(self, request):
         data = CodeSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        email = request.user.email.lower()
-        if not email:
-            return Response({"detail": "Add an email address first.", "code": "no_email"}, status=400)
-        with transaction.atomic():
-            error = _consume_code(mail.key(mail.VERIFY, email), data.validated_data["code"])
-            if error is not None:
-                return error
-            if VerifiedEmail.objects.filter(email=email).exclude(user=request.user).exists():
-                return Response({"detail": "That email is already used by another account.", "code": "email_taken"}, status=409)
-            VerifiedEmail.objects.update_or_create(user=request.user, defaults={"email": email, "verified_at": timezone.now()})
-        return Response(user_payload(request.user))
+        user = request.user
+        try:
+            with transaction.atomic():
+                get_user_model().objects.select_for_update().get(pk=user.pk)
+                pending = mail.pending_verification(user)
+                if not pending:
+                    return Response({"detail": "Request a new email code.", "code": "otp_invalid"}, status=400)
+                email = pending["email"]
+                error = _consume_code(mail.key(mail.VERIFY, email), data.validated_data["code"], user)
+                if error is not None:
+                    return error
+                VerifiedEmail.objects.update_or_create(user=user, defaults={"email": email, "verified_at": timezone.now()})
+                user.email = email
+                user.save(update_fields=["email"])
+                OTPChallenge.objects.filter(owner=user, target__startswith="reset:", consumed=False).update(consumed=True)
+        except IntegrityError:
+            return Response({"detail": "That email is already used by another account.", "code": "email_taken"}, status=409)
+        user.refresh_from_db()
+        return Response(user_payload(user))
 
 
 class ChangePasswordView(APIView):
@@ -204,6 +217,7 @@ class ChangePasswordView(APIView):
             return Response({"new_password": exc.detail}, status=400)
         user.set_password(data.validated_data["new_password"])
         user.save(update_fields=["password"])
+        OTPChallenge.objects.filter(owner=user, consumed=False).update(consumed=True)
         update_session_auth_hash(request, user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -221,11 +235,11 @@ class PasswordResetRequestView(APIView):
         data.is_valid(raise_exception=True)
         email = data.validated_data["email"]
         if not mail.email_configured():
-            return _send_code(email, mail.RESET)  # tells the user this server cannot send mail
-        if VerifiedEmail.objects.filter(email=email).exists():
-            error = _send_code(email, mail.RESET)
-            if error is not None and error.data.get("code") in ("otp_limit", "otp_wait"):
-                return error
+            return Response({"detail": "Email is not set up on this server yet. Ask an administrator.", "code": "email_not_configured"}, status=503)
+        record = VerifiedEmail.objects.select_related("user").filter(email=email, user__is_active=True).first()
+        if record:
+            # Per-address cooldowns and delivery errors must not change the public reply.
+            _send_code(email, mail.RESET, record.user)
         return _sent(email)
 
 
@@ -238,22 +252,26 @@ class PasswordResetConfirmView(APIView):
         data = PasswordResetSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         email = data.validated_data["email"]
-        record = VerifiedEmail.objects.select_related("user").filter(email=email).first()
-        if record is not None:
-            try:
-                check_new_password(data.validated_data["new_password"], record.user)
-            except Exception as exc:
-                return Response({"new_password": exc.detail}, status=400)
         with transaction.atomic():
-            error = _consume_code(mail.key(mail.RESET, email), data.validated_data["code"])
+            record = VerifiedEmail.objects.select_related("user").filter(email=email, user__is_active=True).first()
+            if not record:
+                return Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
+            user = get_user_model().objects.select_for_update().get(pk=record.user_id)
+            if not VerifiedEmail.objects.filter(user=user, email=email).exists():
+                return Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
+            error = _consume_code(mail.key(mail.RESET, email), data.validated_data["code"], user)
             if error is not None:
                 return error
-            if record is None:  # a code can exist for an address with no account; never reveal that
-                return Response({"detail": "Incorrect or expired code.", "code": "otp_invalid"}, status=400)
-            user = record.user
+            try:
+                check_new_password(data.validated_data["new_password"], user)
+            except Exception as exc:
+                transaction.set_rollback(True)  # Keep the valid code usable for a stronger password.
+                return Response({"new_password": exc.detail}, status=400)
+            OTPChallenge.objects.filter(owner=user, consumed=False).update(consumed=True)
             user.set_password(data.validated_data["new_password"])
             user.save(update_fields=["password"])
             Token.objects.filter(user=user).delete()  # sign out every device
+            login_throttle.record_success(request, user.get_username())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -262,25 +280,29 @@ class MeView(APIView):
         return Response(user_payload(request.user))
 
 
+class PhoneRequestView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "sms_send"
+
+    def post(self, request):
+        number = sms.start(request.user, request.data)
+        return Response({"sent_to": number})
+
+
 class MyPhoneView(APIView):
-    """A user saves (PUT) or removes (DELETE) their own mobile number so others can dial it in the app.
-    The number is not proven by SMS: the first account to claim a number keeps it, and an administrator can free it."""
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "sms_check"
 
     def put(self, request):
-        from telephony import numbers
-
-        try:
-            number = numbers.normalize(str(request.data.get("number", "")))
-        except numbers.InvalidNumber as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        if PhoneNumber.objects.filter(number=number).exclude(user=request.user).exists():
-            return Response({"detail": "That number is already saved on another account."}, status=status.HTTP_409_CONFLICT)
-        PhoneNumber.objects.update_or_create(user=request.user, defaults={"number": number, "verified_at": timezone.now()})
+        sms.confirm(request.user, request.data)
         request.user.refresh_from_db()
         return Response(user_payload(request.user))
 
+    @transaction.atomic
     def delete(self, request):
-        PhoneNumber.objects.filter(user=request.user).delete()
+        sms.remove(request.user)
         request.user.refresh_from_db()
         return Response(user_payload(request.user))
 

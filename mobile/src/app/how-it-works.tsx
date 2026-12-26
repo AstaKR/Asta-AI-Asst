@@ -14,7 +14,7 @@ const SAMPLES = [
 ];
 
 const STEPS: { icon: IconName; title: string; body: string }[] = [
-  { icon: "call-outline", title: "Save your mobile number", body: "Friends call you on it. Add it once in Settings." },
+  { icon: "call-outline", title: "Calls by number", body: "Verify your number by SMS in Settings when available. Friends can also call you by username." },
   { icon: "language-outline", title: "Pick your languages", body: "Choose what you speak and what you want to hear. They can differ." },
   { icon: "keypad-outline", title: "Dial a name or number", body: "Type a username or number, or tap a contact. Sync your phone contacts to find friends here." },
   { icon: "mic-outline", title: "Talk, then pause", body: "Say one sentence, pause for a breath, and the translation plays for them." },

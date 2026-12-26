@@ -170,7 +170,7 @@ export default function Home() {
             </View>
           </>
         )}
-        {!user.phone_number && <ListItem icon="call-outline" title="Add a mobile number" subtitle="Let friends find you by number" onPress={() => router.push("/settings")} />}
+        {user.phone_verification_enabled && !user.phone_number && <ListItem icon="call-outline" title="Verify your mobile number" subtitle="Let friends find you by number" onPress={() => router.push("/settings")} />}
         <ListItem icon="help-circle-outline" title="How it works" onPress={() => router.push("/how-it-works" as never)} />
       </ScrollView>
     </Screen>

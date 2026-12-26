@@ -2,7 +2,7 @@ import { Redirect } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 
 import { useAuth } from "../auth";
-import { colors } from "../components/ui";
+import { colors, Muted } from "../components/ui";
 
 export default function Index() {
   const { user, loading } = useAuth();
@@ -10,6 +10,7 @@ export default function Index() {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.canvas }}>
         <ActivityIndicator color={colors.brand} />
+        <Muted style={{ marginTop: 12 }}>Opening Asta Talk…</Muted>
       </View>
     );
   }

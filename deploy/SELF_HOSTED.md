@@ -135,19 +135,11 @@ dashboard shows the estimated cost per day; compare it with the Sarvam and Anthr
 
 ## 10. Backups (RAID is not a backup)
 
-Daily database dump, kept 14 days, plus the meeting recordings:
-
-```bash
-sudo mkdir -p /backup && sudo chown $USER /backup
-crontab -e
-```
+Use the [backup and recovery guide](RECOVERY.md) to capture PostgreSQL and private media together. Schedule the following during a quiet window with writers paused. Keep a separate encrypted off-host copy and test recovery regularly.
 
 ```cron
-30 2 * * * docker compose -f ~/asta/deploy/docker-compose.yml exec -T db pg_dump -U translator translator | gzip > /backup/db-$(date +\%F).sql.gz && find /backup -name 'db-*.sql.gz' -mtime +14 -delete
+30 2 * * * cd ~/asta && bash deploy/backup.sh >> ~/backup.log 2>&1
 ```
-
-Copy `/backup` and the `media` volume (`docker volume inspect asta_media` shows its path) to **another machine or
-cloud storage** regularly. Test a restore once.
 
 ## 11. Updating
 

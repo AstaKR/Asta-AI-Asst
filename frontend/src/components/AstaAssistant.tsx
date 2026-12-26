@@ -4,7 +4,7 @@ import { api, ApiError, type ChatTurn } from "../api";
 import { useAssistantVoice } from "./useAssistantVoice";
 import { MicIcon, StopIcon, SpeakerIcon, CopyIcon, ArrowIcon, CloseIcon, GlobeIcon, KeypadIcon, MeetingIcon, PhoneIcon, ConversationIcon, SettingsIcon } from "./Icons";
 import { MEETING_LANGUAGES } from "../lib/meetings";
-import "./assistant.css";
+import { Companion } from "./Companion";
 
 const shortcuts = [
   { title: "How to use Asta Talk", words: "help guide tips tutorial", to: "/how-it-works", icon: ConversationIcon },
@@ -17,29 +17,10 @@ const shortcuts = [
   { title: "Meeting library", words: "history recordings transcripts", to: "/meetings", icon: MeetingIcon },
 ];
 
-export function Companion({ busy, focused, mood }: { busy: boolean; focused: boolean; mood?: string }) {
-  return (
-    <div className="asta-art" data-state={mood || (busy ? "busy" : focused ? "focus" : "idle")} aria-hidden="true">
-      <div className="asta-shadow" />
-      <div className="asta-bot">
-        <i className="asta-ear" /><i className="asta-ear right" />
-        <div className="asta-shell">
-          <div className="asta-visor">
-            <div className="asta-eyes"><i /><i /></div>
-            <div className="asta-smile" />
-          </div>
-        </div>
-      </div>
-      <svg viewBox="0 0 210 130" fill="currentColor">
-        <path d="M31 28Q41 28 42 15Q43 28 54 28Q43 29 42 41Q41 29 31 28M162 79Q175 79 176 64Q177 79 190 79Q177 80 176 95Q175 80 162 79"/>
-        <circle cx="165" cy="26" r="3" /><circle cx="26" cy="72" r="2.5" />
-      </svg>
-    </div>
-  );
-}
-
 export function AstaAssistant({ name, greeting, preferred }: { name: string; greeting: string; preferred?: string }) {
   const navigate = useNavigate();
+  const [attempt, setAttempt] = useState(0);
+  const [offline, setOffline] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [draft, setDraft] = useState("");
   const [focused, setFocused] = useState(false);
@@ -59,7 +40,7 @@ export function AstaAssistant({ name, greeting, preferred }: { name: string; gre
     if (combined.length > 4000) setError("Only the first 4,000 characters fit. Review your draft.");
     input.current?.focus();
   }, setError);
-  const locked = busy || voice.phase !== "idle";
+  const locked = enabled === null || busy || voice.phase !== "idle";
   const listening = voice.phase === "listening";
   const mood = listening || voice.phase === "speaking" ? voice.phase : undefined;
   const status = busy ? "Thinking…" : ({
@@ -72,9 +53,9 @@ export function AstaAssistant({ name, greeting, preferred }: { name: string; gre
     let active = true;
     api.assistantConfig().then((config) => {
       if (active) setEnabled(config.enabled);
-    }).catch(() => { if (active) setEnabled(false); });
+    }).catch(() => { if (active) { setOffline(true); setEnabled(false); } });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
   }, [messages, busy]);
@@ -149,11 +130,16 @@ export function AstaAssistant({ name, greeting, preferred }: { name: string; gre
           </div>
         </div>
       )}
+      {offline && <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-muted">
+        Asta couldn’t connect. You can still find tools.
+        <button className="min-h-11 font-bold text-brand" onClick={() => { setOffline(false); setEnabled(null); setAttempt(n => n + 1); }}>Retry connection</button>
+      </div>}
       <form onSubmit={submit} className="asta-question">
         <textarea ref={input} rows={2} value={draft} aria-label={enabled ? "Ask Asta" : "Find a tool"} maxLength={4000}
           placeholder={listening ? "Speak now…" : enabled ? "Ask Asta anything about languages…" : "Find a tool or get help…"}
           readOnly={locked} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           onKeyDown={e => {
+            if (e.key === "Escape" && voice.phase !== "idle") voice.cancel();
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault(); e.currentTarget.form?.requestSubmit();
             }
@@ -182,7 +168,7 @@ export function AstaAssistant({ name, greeting, preferred }: { name: string; gre
           {!matches.length && <p role="status" className="p-3 text-muted">No matching tool. AI chat is unavailable. <Link className="underline" to="/how-it-works">How to use Asta Talk</Link></p>}
         </div>
       ) : null}
-      {enabled && !messages.length && <p className="mt-2 text-center text-xs text-muted">Voice clips are sent for transcription. Review your draft before sending it with chat history to AI.</p>}
+      {enabled && <p className="mt-2 text-center text-xs text-muted">Voice clips are sent for transcription. Sending a question shares chat history with AI.</p>}
       {!messages.length && (
         <div className="asta-actions">
           <Link to="/new" className="btn-primary"><PhoneIcon />Start a call</Link>

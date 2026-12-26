@@ -5,8 +5,7 @@
     PATCH  /api/contacts/<id>/     change name or languages, star / unstar
     DELETE /api/contacts/<id>/
 
-People are found with the same rule as the dialer (username, or a mobile number that signed in / was added by an
-admin). Contacts are private: another user's contact answers 404.
+People are found by username or verified mobile number. Contacts are private: another user's contact answers 404.
 """
 
 from django.db import IntegrityError, transaction
@@ -115,7 +114,7 @@ class ContactSyncView(APIView):
         items = request.data.get("items")
         if not isinstance(items, list) or len(items) > MAX_SYNC_ITEMS:
             return Response({"detail": f"Send a list of up to {MAX_SYNC_ITEMS} contacts.", "code": "bad_items"}, status=status.HTTP_400_BAD_REQUEST)
-        mine = PhoneNumber.objects.filter(user=request.user).first()
+        mine = PhoneNumber.verified().filter(user=request.user).first()
         own = mine.number if mine else None
         wanted: dict[str, str] = {}  # normalised number -> name from the phonebook
         skipped = 0
@@ -128,7 +127,7 @@ class ContactSyncView(APIView):
                 skipped += 1
                 continue
             wanted.setdefault(number, str(item.get("name", "")).strip()[:60])
-        phones = PhoneNumber.objects.select_related("user").filter(
+        phones = PhoneNumber.verified().select_related("user").filter(
             number__in=wanted, user__is_active=True, user__service_for__isnull=True
         ).exclude(user=request.user)
         pref = get_preference(request.user)
