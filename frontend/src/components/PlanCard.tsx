@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { ApiError, planApi } from "../api";
-import { carryOver, planEnd, planPoints } from "../lib/plans";
+import { carryOver, paidPlans, planEnd, planPoints, whyNotBuyable } from "../lib/plans";
 import type { MyPlan } from "../types";
 import { Meter } from "./admin/Stats";
 import { CheckIcon } from "./Icons";
@@ -26,7 +27,8 @@ export function PlanCard() {
   if (!data?.plan) return null;
   const { plan, usage } = data;
   const end = planEnd(data);
-  const offers = data.plans.filter((p) => data.buyable.includes(p.code));
+  const offers = paidPlans(data);
+  const blocked = whyNotBuyable(data);
 
   async function buy(code: string) {
     setBuying(code);
@@ -58,12 +60,17 @@ export function PlanCard() {
         <Meter label="Meetings this month" used={usage.meeting_minutes_this_month} limit={plan.monthly_meeting_minutes} unit="min" />
         {plan.phone_calls && <Meter label="Phone calls today" used={usage.phone_calls_today} limit={plan.daily_phone_calls} unit="calls" />}
       </div>
-      {!data.payments && data.plans.length > 1 && <p className="mt-4 text-xs text-muted">To change plan, contact your administrator.</p>}
 
       {offers.length > 0 && (
         <div className="mt-8">
           <h3 className="font-semibold text-ink">{data.expires_at ? "Renew or change plan" : "Upgrade"}</h3>
           <p className="text-sm text-muted">One payment gives {data.plan_days} days. Nothing is charged again by itself.</p>
+          {blocked && (
+            <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">
+              {blocked.text}{" "}
+              {blocked.needsKeys && <Link to="/admin/keys" className="font-semibold underline">Add the keys</Link>}
+            </p>
+          )}
           {data.payments_test && (
             <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">Test mode: no real money moves. On the live site only administrators see this.</p>
           )}
@@ -85,10 +92,10 @@ export function PlanCard() {
                       </li>
                     ))}
                   </ul>
-                  <button className={`${current ? "btn-secondary" : "btn-primary"} mt-auto`} disabled={Boolean(buying)} onClick={() => void buy(p.code)}>
+                  <button className={`${current ? "btn-secondary" : "btn-primary"} mt-auto`} disabled={Boolean(buying || blocked)} onClick={() => void buy(p.code)}>
                     {buying === p.code ? "Opening Razorpay…" : current ? `Add ${data.plan_days} days` : `Get ${p.name}`}
                   </button>
-                  {carryOver(data, p) && <p className="mt-2 text-xs text-muted">{carryOver(data, p)}</p>}
+                  {!blocked && carryOver(data, p) && <p className="mt-2 text-xs text-muted">{carryOver(data, p)}</p>}
                 </div>
               );
             })}

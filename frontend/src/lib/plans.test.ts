@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MyPlan, Plan } from "../types";
-import { carryOver, planEnd, planPoints } from "./plans";
+import { carryOver, paidPlans, planEnd, planPoints, whyNotBuyable } from "./plans";
 
 const now = Date.parse("2027-01-01T00:00:00Z");
 const plan = (code: string, extra: Partial<Plan> = {}): Plan => ({
@@ -21,6 +21,14 @@ describe("plans", () => {
     expect(carryOver(mine({ expires_at: null }), plan("pro"))).toBe("");
     expect(carryOver(mine({}), plan("pro"))).toContain("added");
     expect(carryOver(mine({}), plan("business"))).toContain("replaces PRO");
+  });
+  it("always shows the paid plans and says why they cannot be bought", () => {
+    const base = { plans: [plan("free", { price_inr_month: 0 }), plan("pro"), plan("business")], buyable: [] as string[], payments: false, unlimited: false };
+    expect(paidPlans(mine(base)).map((p) => p.code)).toEqual(["pro", "business"]);
+    expect(whyNotBuyable(mine({ ...base, payments: true, buyable: ["pro"] }))).toBeNull();
+    expect(whyNotBuyable(mine({ ...base, unlimited: true }))?.needsKeys).toBe(true);
+    expect(whyNotBuyable(mine(base))).toMatchObject({ needsKeys: false, text: expect.stringContaining("not open yet") });
+    expect(whyNotBuyable(mine({ ...base, payments: true }))?.text).toContain("without an end date");
   });
   it("lists phone calls only when the plan has them", () => {
     expect(planPoints(plan("pro"))).toHaveLength(3);

@@ -24,7 +24,7 @@ What differs: [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md).
 |---|---|
 | Backend API | 390 tests pass |
 | Translation worker | 86 tests pass (mocked provider) |
-| Web app | 86 tests pass; type check and build clean |
+| Web app | 87 tests pass; type check and build clean |
 | Android app | Type check and lint clean; no automated tests |
 | Calls, routing and per-listener audio on a real LiveKit server | Verified in October ([docs/TEST_REPORT.md](docs/TEST_REPORT.md)) |
 | Sarvam speech, translation and voice | Verified with a real key: speech end to first translated audio 2.3 s (ta→hi), 3.4 s (hi→ta), synthetic speech |

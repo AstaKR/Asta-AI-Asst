@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking, Text, View } from "react-native";
 
 import { planApi } from "../api";
-import { carryOver, planEnd, planPoints } from "../lib/plans";
+import { carryOver, paidPlans, planEnd, planPoints, whyNotBuyable } from "../lib/plans";
 import type { MyPlan } from "../types";
 import { Button, Card, Chip, Muted, colors, styles } from "./ui";
 
@@ -76,7 +76,8 @@ export function PlanCard() {
   if (!data?.plan) return null;
   const { plan, usage } = data;
   const end = planEnd(data);
-  const offers = data.plans.filter((p) => data.buyable?.includes(p.code)); // an older server sends no list
+  const offers = paidPlans(data);
+  const blocked = whyNotBuyable(data);
   return (
     <Card>
       <Text style={styles.eyebrow}>Your plan</Text>
@@ -91,18 +92,18 @@ export function PlanCard() {
       <Meter label="Assistant today" used={usage.assistant_requests_today} limit={plan.daily_assistant_requests} unit="" />
       <Meter label="Meetings this month" used={usage.meeting_minutes_this_month} limit={plan.monthly_meeting_minutes} unit="min" />
       {plan.phone_calls ? <Meter label="Phone calls today" used={usage.phone_calls_today} limit={plan.daily_phone_calls} unit="" /> : null}
-      {!data.payments ? <Muted style={{ fontSize: 12, marginTop: 10 }}>To change plan, contact your administrator.</Muted> : null}
       {offers.length > 0 ? (
         <View style={{ marginTop: 20, gap: 12 }}>
           <View>
             <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{data.expires_at ? "Renew or change plan" : "Upgrade"}</Text>
-            <Muted style={{ fontSize: 13 }}>One payment gives {data.plan_days} days. Nothing is charged again by itself.</Muted>
+            <Muted style={{ fontSize: 13 }}>One payment gives {data.plan_days ?? 30} days. Nothing is charged again by itself.</Muted>
           </View>
+          {blocked ? <Text style={{ fontSize: 13, color: colors.warn }}>{blocked.needsKeys ? `${blocked.text} Add them on the website under Admin, API keys.` : blocked.text}</Text> : null}
           {data.payments_test ? <Text style={{ fontSize: 13, color: colors.warn }}>Test mode: no real money moves. On the live site only administrators see this.</Text> : null}
           {offers.map((p) => (
             <View key={p.code} style={{ borderWidth: 1, borderColor: p.code === plan.code ? colors.brand : colors.line, borderRadius: 14, padding: 14, gap: 8 }}>
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>
-                {p.name} · ₹{p.price_inr_month} <Text style={{ fontSize: 13, fontWeight: "500", color: colors.muted }}>for {data.plan_days} days</Text>
+                {p.name} · ₹{p.price_inr_month} <Text style={{ fontSize: 13, fontWeight: "500", color: colors.muted }}>for {data.plan_days ?? 30} days</Text>
               </Text>
               {planPoints(p).map((t) => (
                 <Muted key={t} style={{ fontSize: 13 }}>
@@ -110,13 +111,13 @@ export function PlanCard() {
                 </Muted>
               ))}
               <Button
-                label={p.code === plan.code ? `Add ${data.plan_days} days` : `Get ${p.name}`}
+                label={p.code === plan.code ? `Add ${data.plan_days ?? 30} days` : `Get ${p.name}`}
                 variant={p.code === plan.code ? "secondary" : "primary"}
                 busy={buying === p.code}
-                disabled={Boolean(buying)}
+                disabled={Boolean(buying || blocked)}
                 onPress={() => void buy(p.code)}
               />
-              {carryOver(data, p) ? <Muted style={{ fontSize: 12 }}>{carryOver(data, p)}</Muted> : null}
+              {!blocked && carryOver(data, p) ? <Muted style={{ fontSize: 12 }}>{carryOver(data, p)}</Muted> : null}
             </View>
           ))}
           <Muted style={{ fontSize: 12 }}>You pay on Razorpay&apos;s own page by UPI, card or net banking.</Muted>
