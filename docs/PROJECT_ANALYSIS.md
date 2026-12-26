@@ -15,7 +15,7 @@ Until 2026-12-26 there were two versions that split after pull request 10 (`2f2a
 |---|---|---|
 | Look | "Chai stall": cream paper, thick ink outlines, saffron | Clean blue and white (chosen by the owner on 2026-12-26) |
 | Mobile assistant | 3D robot that **acts** (calls, translates, opens screens) | The same robot in blue, plus cancel, retry and tappable examples. It replaced the mobile text chat |
-| Web assistant | Chat | Chat with voice in and out |
+| Web assistant | Chat | The same 3D robot on Home: "Do it for me" calls, translates and opens pages; "Chat" is the longer conversation. Voice in and out |
 | Mobile Translate | 3D scene, hold to talk | 3D scene in blue, tap to talk for either person, automatic language, recent list, copy |
 | AI for the assistant | Claude or Groq | The same |
 | Receiving a call (mobile) | Choose "I speak", "I hear" and original-voice level | The same |
@@ -61,7 +61,7 @@ encrypted API keys.
 | Worker tests | **86 passed** |
 | Backup tool tests | passed |
 | Missing migrations | none |
-| Web type check, tests, build | clean, **78 passed**, built |
+| Web type check, tests, build | clean, **83 passed**, built |
 | Mobile type check, lint | clean |
 
 Opened in a browser: the 3D robot and Translate scenes, and the web landing, Home, Dial and Summary pages.

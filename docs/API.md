@@ -102,7 +102,7 @@ Ordinary phone calls (`/phone/...`): [TELEPHONY.md](TELEPHONY.md). Meetings: [ME
 | GET | `/assistant/config/` | Whether the assistant is on, and its limits |
 | POST | `/assistant/chat/` | `{messages: [{role, content}], language}` → `{reply}`. Never stored |
 | POST | `/assistant/image/` | Multipart `image` (JPEG, PNG, WebP), `language` → text with its translation |
-| POST | `/assistant/command/` | Same body as chat → one action for the app: `call`, `translate`, `open` or `answer`, plus `say` |
+| POST | `/assistant/command/` | Same body as chat → one action for the mobile app or the website: `call`, `translate`, `open` or `answer`, plus `say` |
 | GET | `/me/plan/` | My plan and what is left of it |
 | GET | `/ai/capabilities/` | Which AI functions are ready |
 

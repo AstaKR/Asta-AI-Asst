@@ -20,6 +20,7 @@ import {
   UsersIcon,
 } from "./Icons";
 import { warmRoute } from "../lib/workspaceRoutes";
+import "./assistant.css";
 import { WarmShell } from "./warm/WarmShell";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -281,6 +282,8 @@ export function Layout({ children, wide = false }: { children: ReactNode; wide?:
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  // What the robot said when it opened this page.
+  const said = (location.state as { say?: string } | null)?.say;
   useEffect(() => setOpen(false), [location.pathname]);
   // Each screen starts at the top, and keyboard users land on its content.
   useEffect(() => {
@@ -306,6 +309,7 @@ export function Layout({ children, wide = false }: { children: ReactNode; wide?:
           </Link>
         )}
         <main id="workspace-content" tabIndex={-1} className={`mx-auto w-full flex-1 px-4 pt-5 pb-8 sm:px-8 sm:pt-9 lg:pb-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
+          {said && <p role="status" className="robot-says"><ConversationIcon width={20} height={20} className="shrink-0 text-brand" />{said}</p>}
           {children}
         </main>
         <footer className="border-t border-line px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] text-center text-xs leading-relaxed text-muted sm:px-8 lg:pb-5">{FOOTNOTE}</footer>

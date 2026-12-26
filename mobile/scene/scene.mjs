@@ -1,5 +1,5 @@
-// The app's 3D scenes: the robot helper, and two people talking on the Translate screen. Runs inside a WebView.
-// Built into src/scene/html.ts by `npm run build:scene`. The app drives it with window.asta.set({...}).
+// The 3D scenes: the robot helper, and two people talking on the Translate screen. Runs in a WebView in the app and in an
+// iframe on the website. `npm run build:scene` builds it for both. The app drives it with window.asta.set({...}).
 import {
   AmbientLight, CanvasTexture, CapsuleGeometry, Clock, Color, CircleGeometry, CylinderGeometry, DirectionalLight, Group,
   HemisphereLight, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Scene, SphereGeometry,
@@ -9,7 +9,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 
 // The blue look of the app (components/ui.tsx and AstaBot).
 const C = { ink: "#14243d", violet: "#6b65eb", pale: "#e9eeff", coral: "#ff7a6b", cyan: "#7df3f5", mint: "#0eae96" };
-const tell = (msg) => window.ReactNativeWebView?.postMessage(JSON.stringify(msg));
+const tell = (msg) => (window.ReactNativeWebView ?? (window.parent !== window ? { postMessage: (m) => window.parent.postMessage(m, "*") } : null))?.postMessage(JSON.stringify(msg));
 const mat = (color, o = {}) => new MeshStandardMaterial({ color, roughness: 0.55, ...o });
 const glow = (color, o = {}) => new MeshBasicMaterial({ color, ...o });
 const mesh = (geo, material, x = 0, y = 0, z = 0, parent) => {

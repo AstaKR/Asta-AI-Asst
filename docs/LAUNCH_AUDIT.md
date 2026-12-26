@@ -4,7 +4,7 @@
 
 > **Scope (updated 2026-12-26):** this audit covers the newer version, now joined with `main` on `join-blue-design`, not the
 > live site. `main` already runs on AWS with Docker and Caddy; those gates are about the changed images and proxy rules. On
-> 2026-12-26 the joined version passed 359 backend, 78 web and 86 worker tests ([PROJECT_ANALYSIS.md](PROJECT_ANALYSIS.md)).
+> 2026-12-26 the joined version passed 359 backend, 83 web and 86 worker tests ([PROJECT_ANALYSIS.md](PROJECT_ANALYSIS.md)).
 
 ## Release gates
 

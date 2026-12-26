@@ -135,5 +135,6 @@ Built and tested in code (backend 280+ tests, web vitest, build). Not yet tried 
 - [x] Service monitor and crash counts in Admin
 - [x] Paired database and media backup with restore; CI recovery drill and proxy checks written
 - [x] Joined with `main`: blue 3D robot and Translate, Groq, "I speak / I hear", merge migration (359 backend tests)
+- [x] Website: 3D robot on Home that calls, translates and opens pages; "Asta calls without asking" in Settings
 - [ ] Look at every mobile screen on a phone; merge into `main` and release
 - [ ] Real SMS, real push, two-phone call, backup restore on the server

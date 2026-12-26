@@ -15,6 +15,7 @@ import type {
   DirectCall,
   PhoneCall,
   PhoneConfig,
+  RobotReply,
   Room,
   RoomPreview,
   TokenResponse,
@@ -121,6 +122,8 @@ export const api = {
   assistantConfig: () => request<{ enabled: boolean }>("/assistant/config/"),
   askAssistant: (messages: ChatTurn[], language: string) =>
     request<{ reply: string }>("/assistant/chat/", "POST", { messages, language }),
+  /** One spoken or typed request to the robot -> the one action to perform. */
+  askRobot: (messages: ChatTurn[], language: string) => request<RobotReply>("/assistant/command/", "POST", { messages, language }),
   health: () => request<{ status: string; translation_enabled: boolean }>("/health/"),
   languages: () =>
     request<{ languages: { code: string; name: string }[]; voices: string[]; default_voice: string; translation_enabled: boolean }>(

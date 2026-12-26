@@ -34,6 +34,7 @@ export function SettingsPage() {
   });
   const [volume, setVolume] = useState(prefs.original_voice_volume);
   const [subtitles, setSubtitles] = useState(prefs.show_subtitles);
+  const [autoCall, setAutoCall] = useState(prefs.assistant_auto_call ?? false);
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
   const [usage, setUsage] = useState<UsageSummary | null>();
@@ -47,7 +48,7 @@ export function SettingsPage() {
 
   const profileDirty = displayName !== prefs.display_name;
   const voiceDirty = sel.spoken_language !== prefs.spoken_language || sel.listen_language !== prefs.listen_language ||
-    sel.voice !== prefs.voice || volume !== prefs.original_voice_volume || subtitles !== prefs.show_subtitles;
+    sel.voice !== prefs.voice || volume !== prefs.original_voice_volume || subtitles !== prefs.show_subtitles || autoCall !== (prefs.assistant_auto_call ?? false);
 
   async function save(id: string) {
     if (saving) return;
@@ -56,7 +57,7 @@ export function SettingsPage() {
     setError("");
     try {
       const updated = await api.savePreferences(id === "account" ? {display_name: displayName.trim()} : {
-        ...sel, original_voice_volume: volume, show_subtitles: subtitles,
+        ...sel, original_voice_volume: volume, show_subtitles: subtitles, assistant_auto_call: autoCall,
       });
       if (id === "account") setDisplayName(updated.display_name);
       await refresh();
@@ -134,6 +135,13 @@ export function SettingsPage() {
                 <label className="flex min-h-11 items-center justify-between gap-3 font-semibold">
                   Live subtitles on new calls
                   <input className="size-5 accent-brand" type="checkbox" checked={subtitles} onChange={e => setSubtitles(e.target.checked)} />
+                </label>
+                <label className="block border-t border-line pt-5">
+                  <span className="flex min-h-11 items-center justify-between gap-3 font-semibold">
+                    Asta calls without asking
+                    <input className="size-5 accent-brand" type="checkbox" checked={autoCall} onChange={e => setAutoCall(e.target.checked)} />
+                  </span>
+                  <span className="text-sm text-muted">{autoCall ? "Say “call Ravi” and the call starts straight away. If more than one Ravi matches, Asta asks first." : "Say “call Ravi” and Asta fills in Dial. You press Call."} Also applies to the mobile app.</span>
                 </label>
                 {actions("preferences", voiceDirty)}
               </fieldset>

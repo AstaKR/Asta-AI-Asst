@@ -8,12 +8,13 @@
 | Worker | **86 passed** |
 | Backup tool | passed |
 | Migration check | no missing migrations |
-| Web: type check, tests, build | clean, **78 passed**, built |
+| Web: type check, tests, build | clean, **83 passed**, built |
 | Mobile: type check, lint | clean |
 
 Third-party services were mocked. No real call, SMS, push or paid AI request was made. In a browser, with a
 throwaway database: the 3D robot and Translate scenes and the web landing, Home, Dial and Summary pages looked right. The
-mobile screens were not opened on a phone.
+mobile screens were not opened on a phone. The web robot was tried with made-up AI answers and a simulated microphone, not a
+real AI key or real speech.
 Everything below is the October record, kept for its real-server and real-Sarvam measurements.
 
 ## October 2026

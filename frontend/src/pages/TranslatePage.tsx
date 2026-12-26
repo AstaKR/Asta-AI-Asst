@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError, quickApi, type AICapabilities, type QuickResult } from "../api";
 import { scriptFont } from "../components/call/TableArt";
 import { CheckIcon, CopyIcon, ArrowIcon, ClockIcon, MicIcon, PauseIcon, PlayIcon, SpeakerIcon, StopIcon, SwapIcon, TrashIcon } from "../components/Icons";
 import { ErrorBanner, Layout } from "../components/Layout";
+import type { RobotRequest } from "../lib/robot";
 import { MEETING_LANGUAGES, pickRecorderFormat } from "../lib/meetings";
 
 import { Companion } from "../components/Companion";
@@ -145,6 +147,24 @@ export function TranslatePage() {
       item.original !== r.original || item.source_language !== r.source_language || item.target_language !== r.target_language
     )].slice(0, 10));
   }
+
+  // "Say thank you in Hindi": the robot sends the words here once, and this page says the result.
+  const navigate = useNavigate();
+  const asked = (useLocation().state as { robot?: RobotRequest } | null)?.robot;
+  const done = useRef<RobotRequest | null>(null);
+  useEffect(() => {
+    if (asked?.kind !== "translate" || done.current === asked) return;
+    done.current = asked;
+    navigate(".", { replace: true, state: null }); // a reload must not translate again
+    setText(asked.text);
+    setSource(asked.source);
+    setTarget(asked.target);
+    setBusy("listen");
+    quickApi.text({ text: asked.text, source_language: asked.source, target_language: asked.target, speak: true })
+      .then((r) => { setResult(r); remember(r); loadAudio(r); })
+      .catch((err: unknown) => fail(err, "Translation failed. Please try again."))
+      .finally(() => setBusy(""));
+  }, [asked]);
 
   async function translate(speak = false) {
     const trimmed = text.trim();

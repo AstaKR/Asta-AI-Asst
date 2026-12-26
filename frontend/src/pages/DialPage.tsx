@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError, api, contactsApi, directApi, phoneApi, type LanguageSelection } from "../api";
 import { useAuth } from "../auth";
@@ -13,6 +13,7 @@ import "./dial.css";
 import { ErrorBanner, Layout } from "../components/Layout";
 import { setSound, soundOn } from "../lib/dtmf";
 import { NATIVE_NAMES } from "../lib/languages";
+import type { RobotRequest } from "../lib/robot";
 import { avatarColor, initialOf, matchContacts } from "../lib/smartDial";
 import type { Contact, DirectCall, PhoneCall, PhoneConfig } from "../types";
 
@@ -58,14 +59,22 @@ function Route({ spoken, listen }: { spoken: string; listen: string }) {
   );
 }
 
-function RoundButton({ label, onClick, disabled, children, primary }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode; primary?: boolean }) {
+function RoundButton({ label, onClick, disabled, children, primary, ready }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode; primary?: boolean; /** The robot filled this in: the next click. */ ready?: boolean }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!ready) return;
+    button.current?.focus({ preventScroll: true });
+    button.current?.scrollIntoView({ block: "center" }); // clear of the tab bar on phones
+  }, [ready]);
   return (
     <div className="flex flex-col items-center gap-1.5">
       <button
+        ref={button}
         type="button"
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
+        data-ready={ready || undefined}
         className={primary ? "dial-action dial-call" : "dial-action"}
       >
         {children}
@@ -111,6 +120,19 @@ export function DialPage() {
   const [phoneConfig, setPhoneConfig] = useState<PhoneConfig | null>(null);
   const [phoneHistory, setPhoneHistory] = useState<PhoneCall[]>([]);
 
+  // The robot found the person: fill everything in and leave the call to the user.
+  const asked = (useLocation().state as { robot?: RobotRequest } | null)?.robot;
+  const [ready, setReady] = useState<"" | "call" | "video">("");
+  useEffect(() => {
+    if (asked?.kind !== "call") return;
+    const { call } = asked;
+    setPicked(call.contact);
+    setTo(call.to);
+    setSel(s => ({ spoken_language: call.spoken_language, listen_language: call.listen_language, voice: call.contact?.voice ?? s.voice }));
+    setError(asked.error ?? "");
+    setReady(call.video ? "video" : "call");
+  }, [asked]);
+
   const loadContacts = useCallback(() => contactsApi.list().then(list => { setContacts(list); setContactsFailed(false); }).catch(() => setContactsFailed(true)), []);
   useEffect(() => {
     void loadContacts();
@@ -125,11 +147,13 @@ export function DialPage() {
 
   function edit(value: string) {
     setTo(value.slice(0, 40));
+    setReady("");
     if (picked && value !== picked.target) setPicked(null);
     setError("");
   }
 
   function pick(c: Contact) {
+    setReady("");
     setLine("app");
     setPicked(c);
     setTo(c.target);
@@ -306,13 +330,13 @@ export function DialPage() {
 
       <div className="flex items-end justify-around">
         {line === "app" ? (
-          <RoundButton label="Video" onClick={() => callTyped(true)} disabled={busy || !to.trim()}>
+          <RoundButton label="Video" onClick={() => callTyped(true)} disabled={busy || !to.trim()} ready={ready === "video"}>
             <CameraIcon width={24} height={24} />
           </RoundButton>
         ) : (
           <span className="w-14" />
         )}
-        <RoundButton label={busy ? "Calling…" : "Call"} onClick={() => callTyped(false)} disabled={!canCall} primary>
+        <RoundButton label={busy ? "Calling…" : "Call"} onClick={() => callTyped(false)} disabled={!canCall} primary ready={ready === "call"}>
           <PhoneIcon width={30} height={30} />
         </RoundButton>
         {line === "app" ? (

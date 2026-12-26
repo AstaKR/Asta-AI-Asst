@@ -17,7 +17,8 @@ Android first; the code also targets iPhone (needs an Apple developer account an
 This is the joined version: the blue look, the 3D robot that acts on requests, the 3D Translate screen, Groq, and
 "I speak / I hear" when answering a call. The live release is still the older one (`docs/PROJECT_ANALYSIS.md`).
 
-The 3D scenes are drawn from `scene/scene.mjs`. After changing it run `npm run build:scene`, which writes `src/scene/html.ts`.
+The 3D scenes are drawn from `scene/scene.mjs`. After changing it run `npm run build:scene`, which writes `src/scene/html.ts` and
+the website's copy, `../frontend/src/scene/scene.html`.
 
 ## Screens
 
