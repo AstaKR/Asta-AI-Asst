@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { ApiError, adminApi } from "../../api";
 import { CheckIcon, KeyIcon, ShieldIcon } from "../../components/Icons";
+import { SpeechEngineCard } from "../../components/admin/SpeechEngineCard";
 import { ErrorBanner, Layout, PageHeader } from "../../components/Layout";
 import type { KeysPayload, ProviderKeyStatus } from "../../types";
 
@@ -30,6 +31,7 @@ export function AdminKeysPage() {
           .env. Changes apply within 30 seconds, and every change is logged below. Never paste keys into chat or email.
         </p>
       </div>
+      <SpeechEngineCard onError={setError} onSaved={() => void adminApi.keys().then(setData).catch(() => undefined)} />
       <div className="grid gap-4 lg:grid-cols-2">
         {data?.keys.map((k) => (
           <KeyCard key={k.name} status={k} onChange={setData} onError={setError} />

@@ -2,6 +2,7 @@ import type {
   AdminOverview,
   AdminUser,
   KeysPayload,
+  SpeechEngine,
   MeetingActionItem,
   MeetingConfig,
   MeetingAnswer,
@@ -314,6 +315,8 @@ export const adminApi = {
   keys: () => request<KeysPayload>("/admin/keys/"),
   setKey: (name: string, value: string) => request<KeysPayload>(`/admin/keys/${name}/`, "PUT", { value }),
   clearKey: (name: string) => request<KeysPayload>(`/admin/keys/${name}/`, "DELETE"),
+  speechEngine: () => request<SpeechEngine>("/admin/speech-engine/"),
+  setSpeechEngine: (engine: string) => request<SpeechEngine>("/admin/speech-engine/", "PUT", { engine }),
   testKey: (name: string) => request<{ ok: boolean; detail: string }>(`/admin/keys/${name}/test/`, "POST"),
 };
 

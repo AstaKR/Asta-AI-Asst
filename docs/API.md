@@ -106,7 +106,7 @@ Ordinary phone calls (`/phone/...`): [TELEPHONY.md](TELEPHONY.md). Meetings: [ME
 | GET | `/me/plan/` | My plan, usage, `expires_at`, and what I can buy (`buyable`, `plan_days`, `payments_test`) |
 | POST | `/me/plan/checkout/` | `{plan}` → `{url}` of a Razorpay payment page for 30 days. 503 without keys, 409 for a plan an administrator gave without an end |
 | POST | `/me/plan/check/` | Asks Razorpay about my open payments. Answers like `/me/plan/` plus `paid` |
-| GET | `/ai/capabilities/` | Which AI functions are ready |
+| GET | `/ai/capabilities/` | Which AI functions are ready, and the engine of each |
 
 Provider failures return `502 provider`; a used-up daily budget returns `429 budget`.
 
@@ -121,6 +121,7 @@ Provider failures return `502 provider`; a used-up daily budget returns `429 bud
 | GET | `/admin/keys/` | Source and last 4 characters only, never the key |
 | PUT / DELETE | `/admin/keys/{name}/` | `{value}`; stored encrypted |
 | POST | `/admin/keys/{name}/test/` | One tiny real request |
+| GET, PUT | `/admin/speech-engine/` | `{engine: sarvam or tinyasr}`. See [SPEECH_ENGINES.md](SPEECH_ENGINES.md) |
 
 ## Business counters
 

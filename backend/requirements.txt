@@ -11,6 +11,7 @@ httpx>=0.27
 anthropic>=2.3
 cryptography>=44  # Fernet encryption of provider API keys stored from the admin page
 python-docx>=1.1
+wasmtime>=51,<52  # runs TinyASR, the free speech-to-text (integrations/tinyasr.py)
 # PostgreSQL driver for production (optional locally):
 # psycopg[binary]>=3.2
 pytest>=8

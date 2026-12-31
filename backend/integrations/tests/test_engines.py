@@ -30,7 +30,7 @@ def test_capabilities_not_ready_without_a_key(db, settings):
     assert c.get("/api/ai/capabilities/").json()["stt"]["ready"] is False
 
 
-def test_sarvam_calls_are_billed_and_unknown_engines_refused(settings):
+def test_sarvam_calls_are_billed_and_unknown_engines_refused(db, settings):
     assert Engines().billed("translate") and Engines().billed("tts")
     settings.TRANSLATE_ENGINE = "local"
     with pytest.raises(ProviderNotConfigured):

@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from calls.views import WorkerSecretPermission
 
 from . import engines, secrets
-from .models import ProviderSecret, SecretAuditLog
+from .models import EngineChoice, ProviderSecret, SecretAuditLog
 
 log = logging.getLogger(__name__)
 
@@ -157,6 +157,37 @@ def test_key(name: str, value: str) -> tuple[bool, str]:
         return False, str(exc)
 
 
+class EngineSerializer(serializers.Serializer):
+    engine = serializers.ChoiceField(choices=engines.ENGINES["stt"])
+
+
+class AdminSpeechEngineView(APIView):
+    """Admins choose what turns speech into text in Translate, Face to face, dictation and shop counters."""
+
+    permission_classes = [IsAdminUser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "admin_keys"
+
+    @staticmethod
+    def _payload():
+        return {"engine": engines.engine_for("stt"), "options": [{"name": n, "ready": engines.is_ready(n)} for n in engines.ENGINES["stt"]]}
+
+    def get(self, request):
+        return Response(self._payload())
+
+    def put(self, request):
+        s = EngineSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        name = s.validated_data["engine"]
+        if not engines.is_ready(name):
+            hint = "Its files are not on this server yet (manage.py fetch_tinyasr)." if name == "tinyasr" else "Add the Sarvam key first."
+            return Response({"detail": f"That engine is not ready. {hint}"}, status=400)
+        with transaction.atomic():
+            EngineChoice.objects.update_or_create(kind="stt", defaults={"engine": name, "updated_by": request.user})
+            _audit(request, "speech_to_text", SecretAuditLog.Action.SET, detail=name)
+        return Response(self._payload())
+
+
 class InternalProviderKeysView(APIView):
     """The translation worker fetches the current Sarvam key when a call starts (shared-secret auth)."""
 
@@ -169,7 +200,7 @@ class InternalProviderKeysView(APIView):
 
 
 class AICapabilitiesView(APIView):
-    """Which engine (Sarvam) each AI job uses and whether it is ready. Signed-in users only."""
+    """Which engine each AI job uses and whether it is ready. Signed-in users only."""
 
     def get(self, request):
         return Response(engines.capabilities())

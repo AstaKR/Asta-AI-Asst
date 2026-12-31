@@ -322,6 +322,12 @@ export interface ProviderKeyStatus {
   updated_by: string | null;
 }
 
+/** What turns speech into text; an administrator picks one. */
+export interface SpeechEngine {
+  engine: string;
+  options: { name: string; ready: boolean }[];
+}
+
 export interface KeysPayload {
   keys: ProviderKeyStatus[];
   audit: { name: string; action: "set" | "clear" | "test"; ok: boolean; detail: string; user: string | null; at: string }[];

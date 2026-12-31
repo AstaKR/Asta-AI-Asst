@@ -12,6 +12,15 @@ class ProviderSecret(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class EngineChoice(models.Model):
+    """Which engine does a job, chosen by an administrator. No row: the server setting decides."""
+
+    kind = models.CharField(max_length=20, unique=True)
+    engine = models.CharField(max_length=20)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class SecretAuditLog(models.Model):
     class Action(models.TextChoices):
         SET = "set", "Set"
