@@ -49,6 +49,8 @@ jobs:
           compose exec -T db psql -U translator -v ON_ERROR_STOP=1 -c "CREATE TABLE recovery_test AS SELECT 42 AS marker"
           # The compiled TinyASR library must load and hear every language it has a model for.
           compose run --rm --no-deps -T -e TINYASR_MAX_MODELS=1 backend python - < deploy/check-tinyasr.py
+          docker build -q -t worker-check -f deploy/worker.Dockerfile .
+          docker run --rm -i -e TINYASR_MAX_MODELS=1 worker-check python - < deploy/check-tinyasr.py
           compose run --rm --no-deps -T backend sh -c 'echo sample > /app/media/clip'
           folder=$(bash deploy/backup.sh --dir "$RUNNER_TEMP/sets")
           python deploy/backup.py restore "$folder" "$RUNNER_TEMP/restored"
