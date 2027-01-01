@@ -7,7 +7,9 @@ import { ApiError, quickApi, quickSpeakApi } from "../api";
 import { useAuth } from "../auth";
 import { Banner, Icon, Muted, Screen, colors, fonts } from "../components/ui";
 import { useQuickTranslate } from "../hooks/useQuickTranslate";
-import { MEETING_LANGUAGES, meetingLanguageName } from "../lib/meetings";
+import { LanguageSheet } from "../components/LanguageSheet";
+import { LANGUAGES, findLanguage, hasVoice } from "../lib/languages";
+import { meetingLanguageName } from "../lib/meetings";
 import { Scene3D, type PeoplePhase } from "../scene/Scene3D";
 import type { QuickResult } from "../types";
 
@@ -15,9 +17,9 @@ type Side = "left" | "right";
 type Langs = Record<Side, string>;
 const other = (s: Side): Side => (s === "left" ? "right" : "left");
 
-const AUTO = { code: "auto", native: "Auto (voice)" };
-const languages = [AUTO, ...MEETING_LANGUAGES];
-const nativeName = (code: string) => languages.find((l) => l.code === code)?.native ?? meetingLanguageName(code);
+const AUTO = { code: "auto", name: "Auto (voice)", native: "Auto (voice)" };
+const languages = LANGUAGES.map((l) => ({ ...l, note: l.voice ? undefined : "Text only" }));
+const nativeName = (code: string) => (code === "auto" ? AUTO.native : findLanguage(code)?.native ?? code);
 const examples: Record<string, string[]> = {
   en: ["Good morning!", "How are you?"],
   ta: ["காலை வணக்கம்!", "நலமா?"],
@@ -34,7 +36,7 @@ export default function InstantTranslateScreen() {
   const { user } = useAuth();
   const { request } = useLocalSearchParams<{ request?: string }>();
   const [langs, setLangs] = useState<Langs>(() => {
-    const mine = (user?.preferences.spoken_language ?? "ta-IN").slice(0, 2);
+    const mine = (user?.preferences.spoken_language ?? "ta-IN").split("-")[0];
     return { left: mine, right: mine === "en" ? "ta" : "en" };
   });
   const [speaker, setSpeaker] = useState<Side>("left");
@@ -110,7 +112,7 @@ export default function InstantTranslateScreen() {
       try {
         const r = await quickApi.text({ text: words, source_language: source, target_language: target, speak: false });
         add(r);
-        if (aloud) await listen(r);
+        if (aloud && hasVoice(target)) await listen(r);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : "Translation failed");
       } finally {
@@ -187,7 +189,7 @@ export default function InstantTranslateScreen() {
   const selector = (side: Side) => (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: picking === side }} disabled={locked}
       accessibilityLabel={`${side === "left" ? "From" : "To"}, ${nativeName(langs[side])}`}
-      onPress={() => { Keyboard.dismiss(); setPicking(picking === side ? null : side); }}
+      onPress={() => { Keyboard.dismiss(); setPicking(side); }}
       style={{ flex: 1, alignItems: "center", gap: 5, minHeight: 54 }}>
       <Muted>{side === "left" ? "From" : "To"}</Muted>
       <View style={row}>
@@ -242,9 +244,9 @@ export default function InstantTranslateScreen() {
         <View style={{ height: 40, justifyContent: "center" }}>
           {t.recording ? <Wave levels={t.levels} /> : result && said ? (
             <View style={{ ...row, gap: 24, justifyContent: "center" }}>
-              <Pressable accessibilityRole="button" style={{ ...row, minHeight: 44 }} disabled={locked} onPress={() => void listen(result)}>
+              {!hasVoice(result.target_language) ? <Muted>Text only, no voice yet</Muted> : <Pressable accessibilityRole="button" style={{ ...row, minHeight: 44 }} disabled={locked} onPress={() => void listen(result)}>
                 <Icon name="volume-high-outline" color={colors.brand} size={20} /><Text style={link}>{busy ? "Preparing…" : "Listen"}</Text>
-              </Pressable>
+              </Pressable>}
               <Pressable accessibilityRole="button" style={{ ...row, minHeight: 44 }} onPress={async () => {
                 try { await Clipboard.setStringAsync(result.translation); setCopied(true); }
                 catch { setError("Copy failed. Select the translation to copy it."); }
@@ -264,14 +266,8 @@ export default function InstantTranslateScreen() {
           </Pressable>
           {selector("right")}
         </View>
-        {picking && <View style={{ ...row, flexWrap: "wrap", justifyContent: "center" }}>
-          {(picking === "left" ? languages : MEETING_LANGUAGES).map((l) => (
-            <Pressable accessibilityRole="radio" accessibilityState={{ checked: l.code === langs[picking] }}
-              key={l.code} disabled={locked} onPress={() => choose(l.code)} style={{ paddingHorizontal: 8, minHeight: 44, justifyContent: "center" }}>
-              <Text style={{ ...link, color: l.code === langs[picking] ? colors.brand : colors.ink }}>{l.native}</Text>
-            </Pressable>
-          ))}
-        </View>}
+        <LanguageSheet open={picking !== null} title={picking === "right" ? "To" : "From"} options={picking === "left" ? [AUTO, ...languages] : languages}
+          value={picking ? langs[picking] : ""} onPick={choose} onClose={() => setPicking(null)} />
         <View style={{ ...row, gap: 12, marginTop: 8, marginBottom: 18 }}>
           {mic("left")}
           {mic("right")}

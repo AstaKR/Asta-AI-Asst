@@ -50,7 +50,7 @@ Live translate ──► POST /api/meetings/live/ → CallRoom(mode=meeting) →
 - **Provider interfaces:** `meetings/transcription/` (Gemini, Sarvam) and `meetings/summary/` (Gemini, Claude;
   `SUMMARY_PROVIDER`, which recall follows too). Shared Gemini REST call: `meetings/gemini_client.py`.
   Adding another provider (e.g. OpenAI) means one new module plus one line in `get_summarizer()`.
-- **Language codes:** meetings use `ta`, `en`, `hi`; providers get BCP-47 (`ta-IN`, …) via `meetings/languages.py`.
+- **Language codes:** recordings use 23 short codes (`ta`, `hi`, `kok`, …), live meetings and notes the 11 with a voice; providers get BCP-47 (`ta-IN`, …) via `meetings/languages.py`.
 
 ## AI notes safety ("never invent")
 

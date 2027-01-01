@@ -1,3 +1,5 @@
+import { LanguageField } from "../components/LanguageSheet";
+import { VOICE_LANGUAGES } from "../lib/languages";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
@@ -9,7 +11,6 @@ import { minutesBar, statusNote } from "../lib/business";
 import { downloadAndShare } from "../lib/download";
 import type { BusinessInfo, BusinessUsage, BuyablePlan } from "../types";
 
-const LANGS = [["ta", "Tamil"], ["hi", "Hindi"], ["en", "English"]] as const;
 const TONE = { ok: colors.brand, soft: colors.warn, hard: colors.danger } as const;
 
 /** Shop counters: the trial or plan, the paired tablets, the staff PIN and the last 30 days. */
@@ -58,7 +59,7 @@ export default function Business() {
   return (
     <Screen style={{ padding: 0 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
-        <Muted style={{ marginBottom: 14 }}>Pair a shared tablet at your counter so staff and customers can talk in Tamil, Hindi and English.</Muted>
+        <Muted style={{ marginBottom: 14 }}>Pair a shared tablet at your counter so staff and customers can talk in 11 Indian languages.</Muted>
         {error ? <Banner tone="danger">{error}</Banner> : null}
         {biz === undefined && (error ? <Button label="Try again" variant="secondary" onPress={() => void run("load", load)} /> : <Muted>Loading…</Muted>)}
 
@@ -116,15 +117,7 @@ export default function Business() {
             {owner ? (
               <View style={{ marginTop: 14 }}>
                 <Field label="New tablet name" placeholder="Front desk" value={tablet} onChangeText={setTablet} maxLength={80} />
-                <Text style={styles.label}>Staff language</Text>
-                <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
-                  {LANGS.map(([key, label]) => (
-                    <Pressable key={key} accessibilityRole="radio" accessibilityState={{ selected: lang === key }} onPress={() => setLang(key)}
-                      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 22, backgroundColor: lang === key ? colors.brand : colors.subtle }}>
-                      <Text style={{ fontWeight: "600", color: lang === key ? "#fff" : colors.ink }}>{label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
+                <LanguageField label="Staff language" options={VOICE_LANGUAGES} value={lang} onChange={setLang} />
                 <Button label="Get pairing code" busy={busy === "pair"} disabled={!tablet.trim()} onPress={() => void run("pair", async () => { setCode(await businessApi.pairingCode(tablet.trim(), lang)); setTablet(""); })} />
               </View>
             ) : null}

@@ -2,6 +2,8 @@ import re
 
 from rest_framework import serializers
 
+from meetings.languages import VOICE_LANGUAGES
+
 from .models import Business, CounterDevice
 
 
@@ -11,7 +13,7 @@ class BusinessCreateSerializer(serializers.Serializer):
 
 class PairingCodeSerializer(serializers.Serializer):
     device_name = serializers.CharField(max_length=80, trim_whitespace=True)
-    staff_language = serializers.ChoiceField(choices=["ta", "hi", "en"], default="en")
+    staff_language = serializers.ChoiceField(choices=list(VOICE_LANGUAGES), default="en")
 
 
 class PinSerializer(serializers.Serializer):

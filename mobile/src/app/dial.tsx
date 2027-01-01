@@ -10,7 +10,8 @@ import { IncomingCalls } from "../components/IncomingCalls";
 import { Keypad } from "../components/Keypad";
 import { LanguageKnob } from "../components/LanguageKnob";
 import { Avatar, Banner, Field, Icon, Muted, Screen, colors, fonts, styles, type IconName } from "../components/ui";
-import { NATIVE_NAMES } from "../lib/languages";
+import { LanguageField } from "../components/LanguageSheet";
+import { NATIVE_NAMES, VOICE_LANGUAGES } from "../lib/languages";
 import { SyncContacts } from "../components/SyncContacts";
 import { initialOf, matchContacts } from "../lib/smartDial";
 import { useGuideTarget } from "../robot/guide";
@@ -23,7 +24,10 @@ const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "contacts", label: "Contacts", icon: "people" },
   { key: "recent", label: "Recent", icon: "time" },
 ];
-const CALLER_LANGUAGES = ["", "ta-IN", "hi-IN", "en-IN"]; // "" = detect from their speech
+const CALLER_LANGUAGES = [
+  { code: "", name: "Detect from their speech", native: "Detect from their speech" },
+  ...VOICE_LANGUAGES.map((l) => ({ ...l, code: `${l.code}-IN` })),
+];
 
 const DIRECT_STATUS: Record<DirectCall["status"], string> = {
   ringing: "Ringing",
@@ -279,17 +283,7 @@ export default function DialScreen() {
           {line === "app" ? <LanguagePair value={sel} onChange={setSel} /> : <LanguageKnob label="I speak" value={sel.spoken_language} onChange={(c) => setSel({ ...sel, spoken_language: c })} />}
           {line === "phone" ? (
             <View style={{ paddingHorizontal: 10, paddingBottom: 6 }}>
-              <Text style={[styles.label, { marginTop: 4 }]}>They speak</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {CALLER_LANGUAGES.map((l) => {
-                  const on = callerLanguage === l;
-                  return (
-                    <Pressable key={l || "auto"} onPress={() => setCallerLanguage(l)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: on ? colors.brand : colors.line, backgroundColor: on ? colors.brandSoft : colors.surface }}>
-                      <Text style={{ fontFamily: fonts.sansBold, color: on ? colors.brand : colors.ink }}>{l ? NATIVE_NAMES[l] : "Detect"}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <LanguageField label="They speak" options={CALLER_LANGUAGES} value={callerLanguage} onChange={setCallerLanguage} />
               <Muted style={{ marginTop: 6, fontSize: 12 }}>They hear a short notice that the call is translated by AI.</Muted>
             </View>
           ) : null}

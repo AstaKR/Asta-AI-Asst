@@ -2,13 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, businessApi, type BusinessInfo, type BusinessUsage, type BuyablePlan } from "../api";
 import { ErrorBanner, Layout, PageHeader } from "../components/Layout";
+import { VOICE_LANGUAGES as LANGS } from "../lib/languages";
 import { minutesBar, statusNote } from "../lib/business";
 
-const LANGS = [
-  { code: "ta", name: "Tamil" },
-  { code: "hi", name: "Hindi" },
-  { code: "en", name: "English" },
-];
 const TONE = { ok: "bg-emerald-500", soft: "bg-amber-500", hard: "bg-red-600" } as const;
 
 export function BusinessPage() {
@@ -32,7 +28,7 @@ export function BusinessPage() {
 
   return (
     <Layout>
-      <PageHeader title="Business counter" description="Pair a shared tablet at your counter so staff and customers can talk in Tamil, Hindi and English." />
+      <PageHeader title="Business counter" description="Pair a shared tablet at your counter so staff and customers can talk in 11 Indian languages." />
       <ErrorBanner message={error} />
       {biz === undefined && <p>Loading…</p>}
       {biz === null && <CreateForm onCreated={() => void load()} onError={setError} />}

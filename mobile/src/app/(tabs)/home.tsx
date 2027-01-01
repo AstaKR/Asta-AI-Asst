@@ -8,7 +8,7 @@ import { AstaBot } from "../../components/AstaBot";
 import { IncomingCalls } from "../../components/IncomingCalls";
 import { LanguagePicker } from "../../components/LanguagePicker";
 import { Banner, Button, Field, ListItem, Muted, Icon, Screen, SectionHeader, colors, fonts } from "../../components/ui";
-import { languageName } from "../../lib/languages";
+import { findLanguage, languageName } from "../../lib/languages";
 import type { Room } from "../../types";
 
 export default function Home() {
@@ -68,7 +68,7 @@ export default function Home() {
   }
 
   const name = user.preferences.display_name || user.username;
-  const greeting = sel.spoken_language === "ta-IN" ? "வணக்கம்" : sel.spoken_language === "hi-IN" ? "नमस्ते" : "Hello";
+  const greeting = findLanguage(sel.spoken_language)?.hello ?? "Hello";
   return (
     <Screen style={{ padding: 0 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>

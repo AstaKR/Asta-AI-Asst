@@ -4,7 +4,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from .audio import ALLOWED_EXTENSIONS
-from .languages import AUTO, MEETING_LANGUAGES
+from .languages import AUTO, MEETING_LANGUAGES, VOICE_LANGUAGES
 from .models import ActionItem, Meeting, TranscriptSegment
 from .transcription import ENGINES
 
@@ -149,9 +149,10 @@ class MeetingUploadSerializer(_ConsentMixin):
 
 
 class LiveMeetingSerializer(_ConsentMixin):
+    # The call worker does these live, so only the languages for calls.
     title = serializers.CharField(max_length=200)
-    spoken_language = serializers.ChoiceField(choices=[AUTO, *LANG_CHOICES], default=AUTO)
-    translation_language = serializers.ChoiceField(choices=["", *LANG_CHOICES], default="", allow_blank=True)
+    spoken_language = serializers.ChoiceField(choices=[AUTO, *VOICE_LANGUAGES], default=AUTO)
+    translation_language = serializers.ChoiceField(choices=["", *VOICE_LANGUAGES], default="", allow_blank=True)
     voice_playback = serializers.BooleanField(default=False)
 
 
@@ -160,7 +161,7 @@ class TranslateSerializer(serializers.Serializer):
 
 
 class SummarizeSerializer(serializers.Serializer):
-    language = serializers.ChoiceField(choices=LANG_CHOICES, required=False)
+    language = serializers.ChoiceField(choices=list(VOICE_LANGUAGES), required=False)
 
 
 class InternalSegmentSerializer(serializers.Serializer):

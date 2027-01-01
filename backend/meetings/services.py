@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from . import audio as audio_lib
 from .errors import BudgetExceeded, ProviderError
-from .languages import from_bcp47, to_bcp47
+from .languages import MEETING_LANGUAGES, from_bcp47, to_bcp47
 from .models import ActionItem, Meeting, MeetingJob, TranscriptSegment
 from .sarvam_client import SarvamClient
 from integrations.engines import Engines
@@ -197,7 +197,7 @@ def translate_meeting(meeting: Meeting, target: str, *, client: SarvamClient | N
     chars = 0
     for n, seg in enumerate(segments):
         if seg in todo:
-            source = to_bcp47(seg.language) if seg.language in ("ta", "en", "hi") else "auto"
+            source = to_bcp47(seg.language) if seg.language in MEETING_LANGUAGES else "auto"
             seg.translated_text = client.translate(seg.original_text, source, to_bcp47(target))
             chars += len(seg.original_text)
         else:

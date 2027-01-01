@@ -135,7 +135,7 @@ export interface UsageSummary {
 
 // ---------- Meetings ----------
 
-export type MeetingLang = "ta" | "en" | "hi";
+export type MeetingLang = string; // a code from lib/languages.ts
 export type MeetingStatus = "draft" | "live" | "queued" | "transcribing" | "translating" | "summarizing" | "completed" | "failed";
 
 export interface MeetingListItem {

@@ -21,6 +21,7 @@ PASSWORD = "c0rrect-Horse-battery"
 @pytest.fixture(autouse=True)
 def _settings(settings):
     settings.SARVAM_API_KEY = "test-key"
+    settings.STT_ENGINE = "sarvam"
     settings.DAILY_LIMITS = {"call_seconds": 36000, "stt_seconds": 3600, "tts_chars": 100000, "translate_chars": 100000}
     cache.clear()
 
@@ -218,3 +219,32 @@ def test_timings_and_separate_speak(api, sarvam):
     spoken = api.post("/api/quick/speak/", {"text": body["translation"], "language": "ta"}, format="json")
     assert spoken.status_code == 200, spoken.content
     assert spoken.json()["audio"] and "tts" in spoken.json()["timings"]
+
+
+def test_everyday_model_for_the_languages_with_a_voice_and_the_wide_one_for_the_rest(api, sarvam):
+    def sent(source, target):
+        sarvam.clear()
+        res = api.post("/api/quick/text/", {"text": "Hello", "source_language": source, "target_language": target, "speak": True}, format="json")
+        assert res.status_code == 200, res.content
+        return json.loads(sarvam[0].content), res.json()["audio"]
+
+    body, audio = sent("en", "od")
+    assert (body["model"], body["target_language_code"]) == ("mayura:v1", "od-IN") and audio
+    body, audio = sent("ta", "mni")
+    assert (body["model"], body["mode"], body["target_language_code"]) == ("sarvam-translate:v1", "formal", "mni-IN")
+    assert audio is None and len(sarvam) == 1  # text only: no voice is asked for
+    assert api.post("/api/quick/speak/", {"text": "x", "language": "mni"}, format="json").status_code == 400
+
+
+def test_unknown_source_goes_through_english_to_a_text_only_language(db, sarvam):
+    from meetings.sarvam_client import SarvamClient
+
+    assert SarvamClient().translate("x", "auto", "kok-IN") == "[kok-IN] [en-IN] x"
+    assert [json.loads(r.content)["source_language_code"] for r in sarvam] == ["auto", "en-IN"]
+
+
+def test_call_languages_are_those_with_a_voice(settings):
+    from meetings.languages import MEETING_LANGUAGES, VOICE_LANGUAGES
+
+    assert settings.SUPPORTED_LANGUAGES == {f"{code}-IN": name for code, name in VOICE_LANGUAGES.items()}
+    assert (len(VOICE_LANGUAGES), len(MEETING_LANGUAGES)) == (11, 23)

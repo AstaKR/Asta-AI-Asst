@@ -16,7 +16,7 @@
 
   /* Fraunces: a soft, wonky serif with real character. Tiro faces carry Tamil and Devanagari in the same serif spirit. */
   --font-display: "Fraunces Variable", "Iowan Old Style", Georgia, "Tiro Tamil", "Tiro Devanagari Hindi", serif;
-  --font-body: "Instrument Sans Variable", "Segoe UI", system-ui, -apple-system, "Nirmala UI", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif;
+  --font-body: "Instrument Sans Variable", "Segoe UI", system-ui, -apple-system, "Nirmala UI", "Noto Sans Tamil", "Noto Sans Devanagari", "Noto Sans Ol Chiki", "Noto Nastaliq Urdu", sans-serif;
   --font-hand: "Kalam", "Segoe Print", "Bradley Hand", cursive;
   --font-tamil: "Tiro Tamil", "Noto Serif Tamil", "Latha", serif;
   --font-deva: "Tiro Devanagari Hindi", "Noto Serif Devanagari", "Mangal", serif;
@@ -101,6 +101,10 @@ body.warm-body::after {
 }
 .wm-deva {
   font-family: var(--font-deva);
+  line-height: 1.5;
+}
+.wm-script {
+  font-family: var(--font-body);
   line-height: 1.5;
 }
 .wm-eyebrow {

@@ -107,6 +107,6 @@ def test_worker_fetches_current_sarvam_key(admin):
     admin.put("/api/admin/keys/sarvam_api_key/", {"value": SARVAM}, format="json")
     assert APIClient().get("/api/internal/provider-keys/").status_code == 403
     res = APIClient().get("/api/internal/provider-keys/", HTTP_X_WORKER_SECRET=WORKER)
-    assert res.status_code == 200 and json.loads(res.content) == {"sarvam_api_key": SARVAM, "stt_engine": "sarvam"}
+    assert res.status_code == 200 and json.loads(res.content) == {"sarvam_api_key": SARVAM, "stt_engine": "tinyasr"}
     # The worker endpoint never exposes the Anthropic key.
     assert "anthropic" not in res.content.decode()

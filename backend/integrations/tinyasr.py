@@ -1,8 +1,7 @@
 """TinyASR (Telegram, Apache-2.0): free speech-to-text that runs on this server.
 
-It only turns speech into text; translation and voice stay with Sarvam. The official WebAssembly build runs inside
-wasmtime (tinyasr_wasm.py), so there is nothing to compile and the same files work on Windows and Linux. The module
-gets no files and no network: its only import is a clock.
+It only turns speech into text; translation and voice stay with Sarvam. tinyasr_wasm.py runs it, from a compiled
+library on the server and from the official WebAssembly build elsewhere.
 
 The files (`manage.py fetch_tinyasr`) live in settings.TINYASR_DIR.
 """
@@ -19,7 +18,10 @@ from django.conf import settings
 from meetings.errors import ProviderNotConfigured, ProviderUnavailable
 
 from . import tinyasr_wasm as wasm
-from .tinyasr_wasm import COMMIT, FILES, MODELS, RATE
+from .tinyasr_wasm import COMMIT, FILES, GUESSABLE, MODELS, RATE
+
+BUSY_AFTER = 3.0  # seconds to wait for a model that others are using
+UNSURE = 0.4  # below this the detected language is not trusted
 
 
 def folder() -> Path:
@@ -58,7 +60,7 @@ def ready() -> bool:
 
 def _run(name: str, work):
     try:
-        return wasm.run(wasm.get(folder(), name), work)
+        return wasm.run(wasm.get(folder(), name), work, wait=BUSY_AFTER)
     except wasm.TinyASRError as exc:
         raise ProviderUnavailable(str(exc)) from exc
 
@@ -82,12 +84,20 @@ class TinyASRClient:
         if not ready():
             raise ProviderNotConfigured("TinyASR needs the wasmtime package on this server.")
 
-    def speech_to_text(self, wav: bytes, language: str | None) -> tuple[str, str | None]:
-        """language: BCP-47 (e.g. 'ta-IN') or None to detect. Returns (transcript, language_code)."""
+    def speech_to_text(self, wav: bytes, language: str | None, among: list[str] | None = None) -> tuple[str, str | None]:
+        """language: BCP-47 (e.g. 'ta-IN') or None to detect it, among these BCP-47 codes when given. Returns
+        (transcript, language_code). ProviderUnavailable for a language it does not know or cannot tell."""
         pcm = _float_pcm(wav)
-        code = language.split("-")[0].lower() if language else _run("detect", lambda d: d.detect(pcm))
-        if code is None:
-            return "", None
-        if code not in MODELS:
-            raise ProviderUnavailable("TinyASR here understands Tamil, Hindi and English only.")
-        return _run(code, lambda r: r.transcribe(pcm)), f"{code}-IN"
+        wanted = [x.split("-")[0].lower() for x in ([language] if language else among or [])]
+        if any(x not in MODELS for x in wanted):
+            raise ProviderUnavailable("TinyASR does not know this language.")
+        if language:
+            code = wanted[0]
+        else:
+            found = _run("detect", lambda d: d.detect(pcm, wanted or GUESSABLE))
+            if found is None:
+                return "", None
+            code, probability = found
+            if not wanted and probability < UNSURE:
+                raise ProviderUnavailable("TinyASR is not sure which language this is.")
+        return _run(code, lambda r: r.transcribe(pcm, code)), f"{code}-IN"

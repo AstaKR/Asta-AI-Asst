@@ -128,7 +128,7 @@ function SegmentRow({
             </button>
             {seg.edited_at && <span className="ml-2 text-[11px] text-muted">(edited)</span>}
           </p>
-          {twoColumns && <p className="leading-relaxed text-muted">{seg.translated_text}</p>}
+          {twoColumns && <p className="leading-relaxed text-muted" dir="auto">{seg.translated_text}</p>}
         </>
       )}
     </div>

@@ -68,7 +68,7 @@ export function LoginPage() {
           <div className="access-person"><span lang="hi">नमस्ते!</span><SpeakerPortrait bun={false} /></div>
         </div>
         <h2>Two languages.<br/>One conversation.</h2>
-        <p>Speak in Tamil, Hindi or English. Asta translates as you take turns.</p>
+        <p>Speak in Tamil, Hindi, English or 8 more languages. Asta translates as you take turns.</p>
       </aside>
       <div className="access-form">
         <h1>{mode === "login" ? "Welcome back" : mode === "register" ? "Create your account" : "Reset your password"}</h1>

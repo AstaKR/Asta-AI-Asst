@@ -27,7 +27,7 @@ def test_sarvam_400_for_unsupported_text_returns_plain_message(tablet, monkeypat
     fail_with(monkeypatch, lambda r: httpx.Response(400, json={"error": {"message": "Text must contain at least one character from the allowed languages"}}))
     res = tablet[1].post("/api/counter/translate/", BODY, format="json")
     assert res.status_code == 422
-    assert res.json() == {"detail": "Please speak or type Tamil, Hindi or English.", "code": "unsupported_text"}
+    assert res.json() == {"detail": "That could not be understood. Please check the chosen language and try again.", "code": "unsupported_text"}
     assert QuickUsage.objects.count() == 0
 
 

@@ -217,8 +217,20 @@ AGENT_NAME = env("AGENT_NAME", "call-translator")
 WORKER_SHARED_SECRET = env("WORKER_SHARED_SECRET", "")
 TRANSLATION_ENABLED = env_bool("TRANSLATION_ENABLED", True)
 
-# Languages offered in the first release (Sarvam BCP-47 codes).
-SUPPORTED_LANGUAGES = {"ta-IN": "Tamil", "hi-IN": "Hindi", "en-IN": "English"}
+# Languages for calls: those with a Sarvam voice (meetings/languages.py VOICE_LANGUAGES, with BCP-47 codes).
+SUPPORTED_LANGUAGES = {
+    "ta-IN": "Tamil",
+    "hi-IN": "Hindi",
+    "en-IN": "English",
+    "te-IN": "Telugu",
+    "ml-IN": "Malayalam",
+    "kn-IN": "Kannada",
+    "bn-IN": "Bengali",
+    "mr-IN": "Marathi",
+    "gu-IN": "Gujarati",
+    "pa-IN": "Punjabi",
+    "od-IN": "Odia",
+}
 # bulbul:v3 voices offered in the UI (subset of the documented speaker list).
 SUPPORTED_VOICES = ["shubh", "aditya", "rahul", "rohan", "amit", "ritu", "priya", "neha", "pooja", "kavya"]
 DEFAULT_VOICE = env("SARVAM_DEFAULT_SPEAKER", "shubh")
@@ -304,13 +316,13 @@ MEETING_STT_MODE = env("MEETING_STT_MODE", "codemix")  # codemix handles Tamil/H
 MEETING_TRANSLATE_MODEL = env("MEETING_TRANSLATE_MODEL", "mayura:v1")
 TRANSLATE_MODE = env("SARVAM_TRANSLATE_MODE", "modern-colloquial")  # formal | modern-colloquial | classic-colloquial | code-mixed
 SARVAM_API_KEY = env("SARVAM_API_KEY", "").strip()
-# Which engine each AI job uses. Speech-to-text also has tinyasr (free, on this server); an administrator can switch
-# it on the API keys page, which wins over STT_ENGINE. Calls have their own
-# choice there, which wins over CALL_STT_ENGINE. Meetings keep MEETING_STT_ENGINE.
+# Which engine each AI job uses. Speech-to-text starts on tinyasr (free, on this server) and uses Sarvam when TinyASR
+# cannot do it. An administrator's choice on the API keys page wins over STT_ENGINE, and the separate choice for calls
+# there wins over CALL_STT_ENGINE. Meetings keep MEETING_STT_ENGINE.
 AI_ENGINE = env("AI_ENGINE", "sarvam")
 TRANSLATE_ENGINE = env("TRANSLATE_ENGINE", AI_ENGINE)
-STT_ENGINE = env("STT_ENGINE", AI_ENGINE)
-CALL_STT_ENGINE = env("CALL_STT_ENGINE", "sarvam")
+STT_ENGINE = env("STT_ENGINE", "tinyasr")
+CALL_STT_ENGINE = env("CALL_STT_ENGINE", "tinyasr")
 TTS_ENGINE = env("TTS_ENGINE", AI_ENGINE)
 TINYASR_DIR = env("TINYASR_DIR", str(BASE_DIR.parent / "tools" / "tinyasr"))  # filled by manage.py fetch_tinyasr
 SARVAM_MIN_REQUEST_INTERVAL = float(env("SARVAM_MIN_REQUEST_INTERVAL", "1.05"))

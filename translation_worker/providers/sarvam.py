@@ -55,6 +55,7 @@ log = logging.getLogger("translation_worker.sarvam")
 SARVAM_LANGUAGES = frozenset(
     {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
 )
+REALTIME_ODIA = "or-IN"  # realtime STT's own code; every other Sarvam API says od-IN
 TRANSLATE_CHAR_LIMITS = {"mayura:v1": 1000, "sarvam-translate:v1": 2000}
 TTS_SENTENCE_TARGET = 220  # characters; short chunks start playback sooner
 _SENTENCE_END = re.compile(r"(?<=[.!?।॥])\s+|\n+")
@@ -237,6 +238,10 @@ class _SarvamSTTBase(STTStream):
             await self._reader
 
 
+def _from_realtime(language: str | None) -> str | None:
+    return "od-IN" if language == REALTIME_ODIA else language
+
+
 class SarvamRealtimeSTT(_SarvamSTTBase):
     def __init__(self, ws, provider, sample_rate):
         super().__init__(ws, provider, sample_rate)
@@ -260,9 +265,9 @@ class SarvamRealtimeSTT(_SarvamSTTBase):
         elif kind == "vad.speech_end":
             self._emit(SpeechEvent("speech_end", utterance_id=utt))
         elif kind == "transcript.partial":
-            self._emit(SpeechEvent("partial", text=data.get("text", ""), utterance_id=utt, language=data.get("language")))
+            self._emit(SpeechEvent("partial", text=data.get("text", ""), utterance_id=utt, language=_from_realtime(data.get("language"))))
         elif kind == "transcript.final":
-            self._emit(SpeechEvent("final", text=data.get("text", ""), utterance_id=utt, language=data.get("language")))
+            self._emit(SpeechEvent("final", text=data.get("text", ""), utterance_id=utt, language=_from_realtime(data.get("language"))))
         elif kind == "session.end":
             self.billed_audio_seconds = data.get("audio_duration_s")
         elif kind == "error":
@@ -333,7 +338,7 @@ class SarvamProvider(SpeechProvider):
             raise ProviderRequestError(f"Unsupported language {language}")
         if self.cfg.stt_api == "realtime":
             query = {
-                "language_code": language,
+                "language_code": REALTIME_ODIA if language == "od-IN" else language,
                 "model": self.cfg.stt_model,
                 "stream_type": self.cfg.stt_stream_type,
                 "mode": "transcribe",

@@ -13,7 +13,6 @@ from rest_framework.views import APIView
 
 from billing import limits as plan_limits
 from meetings.errors import ProviderError
-from meetings.languages import MEETING_LANGUAGES
 
 from . import agent, claude
 from .claude import assistant_enabled, assistant_provider
@@ -41,7 +40,7 @@ class Message(serializers.Serializer):
 
 class ChatSerializer(serializers.Serializer):
     messages = Message(many=True, allow_empty=False, max_length=20)
-    language = serializers.ChoiceField(choices=list(MEETING_LANGUAGES), default="en")
+    language = serializers.ChoiceField(choices=list(agent.LANGUAGES), default="en")
 
     def validate_messages(self, messages):
         if messages[0]["role"] != "user" or messages[-1]["role"] != "user":
@@ -55,7 +54,7 @@ class ChatSerializer(serializers.Serializer):
 
 class ImageSerializer(serializers.Serializer):
     image = serializers.FileField()
-    language = serializers.ChoiceField(choices=list(MEETING_LANGUAGES), default="en")
+    language = serializers.ChoiceField(choices=list(agent.LANGUAGES), default="en")
 
 
 def _today_start():

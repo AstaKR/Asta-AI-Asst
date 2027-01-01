@@ -6,17 +6,13 @@ import "./conversation.css";
 import { scriptFont } from "../components/call/TableArt";
 import { MicIcon, SpeakerIcon, SwapIcon } from "../components/Icons";
 import { ErrorBanner, Layout } from "../components/Layout";
+import { VOICE_LANGUAGES as LANGS } from "../lib/languages";
 import { pickRecorderFormat } from "../lib/meetings";
 import { createTurnDetector, IDLE_RESTART_MS, levelDb } from "../lib/vad";
 
 type Side = "a" | "b";
 type Mode = "tap" | "auto";
 const other = (s: Side): Side => (s === "a" ? "b" : "a");
-const LANGS = [
-  { code: "ta", native: "தமிழ்", name: "Tamil" },
-  { code: "hi", native: "हिन्दी", name: "Hindi" },
-  { code: "en", native: "English", name: "English" },
-];
 const MAX_HOLD_MS = 30000;
 
 /**
@@ -300,7 +296,7 @@ export function FaceToFacePage() {
     const words = last && (mine ? last.result.original : last.result.translation);
     const active = recording === side;
     const language = LANGS.find(l => l.code === lang[side])!;
-    const greeting = language.code === "ta" ? "வணக்கம்!" : language.code === "hi" ? "नमस्ते!" : "Hello!";
+    const greeting = `${language.hello}!`;
     const talking = active || (voicing && !mine);
     const portrait = <SpeakerPortrait bun={side === "a"} />;
     return (
@@ -327,7 +323,7 @@ export function FaceToFacePage() {
         <label className="partner-language">
           <select value={language.code} disabled={locked} aria-label={"Language for speaker " + side.toUpperCase()}
             onChange={e => { setLang({ ...lang, [side]: e.target.value }); setLast(null); }}>
-            {LANGS.map(l => <option key={l.code} value={l.code} disabled={lang[other(side)] === l.code}>{l.native}</option>)}
+            {LANGS.map(l => <option key={l.code} value={l.code} disabled={lang[other(side)] === l.code}>{l.code === "en" ? l.name : `${l.native} · ${l.name}`}</option>)}
           </select>
         </label>
       </section>

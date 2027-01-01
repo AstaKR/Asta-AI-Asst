@@ -1,18 +1,22 @@
 """Routes each AI job (translate / speech-to-text / text-to-speech) to its engine.
 
-Translation and voice: Sarvam (cloud, paid). Speech-to-text: Sarvam or TinyASR (free, on this server), one at a time:
-the administrator's choice, else STT_ENGINE. Calls have their own choice ("call_stt", else CALL_STT_ENGINE), which
-the call worker asks for when a call starts. If the chosen one fails the user sees an error; the other never steps in.
+Translation and voice: Sarvam (cloud, paid). Speech-to-text: TinyASR (free, on this server) or Sarvam, the
+administrator's choice, else STT_ENGINE. Calls have their own choice ("call_stt", else CALL_STT_ENGINE), which the call
+worker asks for when a call starts. With TinyASR, Sarvam steps in when TinyASR does not know the language, is busy, is
+not installed or fails. With Sarvam, TinyASR never steps in.
 """
 
 from __future__ import annotations
 
+import logging
+
 from django.conf import settings
 
-from meetings.errors import ProviderNotConfigured
+from meetings.errors import ProviderError, ProviderNotConfigured
 
 from . import secrets, tinyasr
 
+log = logging.getLogger(__name__)
 ENGINES = {"translate": ("sarvam",), "stt": ("sarvam", "tinyasr"), "call_stt": ("sarvam", "tinyasr"), "tts": ("sarvam",)}
 
 
@@ -38,9 +42,12 @@ class Engines:
     def __init__(self, *, translate: str | None = None, stt: str | None = None, tts: str | None = None, clients: dict | None = None):
         self.names = {"translate": translate or engine_for("translate"), "stt": stt or engine_for("stt"), "tts": tts or engine_for("tts")}
         self._clients = dict(clients or {})
+        self.heard_by: str | None = None  # the engine that did the last speech_to_text
 
     def _client(self, kind: str):
-        name = self.names[kind]
+        return self._engine(self.names[kind])
+
+    def _engine(self, name: str):
         if name not in self._clients:
             if name == "tinyasr":
                 self._clients[name] = tinyasr.TinyASRClient()
@@ -57,8 +64,25 @@ class Engines:
     def translate(self, text: str, source: str, target: str) -> str:
         return self._client("translate").translate(text, source, target)
 
-    def speech_to_text(self, wav: bytes, language: str | None):
-        return self._client("stt").speech_to_text(wav, language)
+    def speech_to_text(self, wav: bytes, language: str | None, *, among: list[str] | None = None, before_paid=None):
+        """among: the languages it can be when `language` is None. before_paid() runs before Sarvam is asked and may
+        refuse by raising (the daily budget)."""
+        self.heard_by = None
+        if self.names["stt"] == "tinyasr":
+            try:
+                result = self._engine("tinyasr").speech_to_text(wav, language, among)
+            except ProviderError as exc:
+                if not is_ready("sarvam"):
+                    raise
+                log.info("Sarvam steps in for TinyASR: %s", exc)
+            else:
+                self.heard_by = "tinyasr"
+                return result
+        if before_paid:
+            before_paid()
+        result = self._engine("sarvam").speech_to_text(wav, language)
+        self.heard_by = "sarvam"
+        return result
 
     def text_to_speech(self, text: str, language: str, speaker: str | None = None) -> list[bytes]:
         return self._client("tts").text_to_speech(text, language, speaker)
@@ -66,7 +90,7 @@ class Engines:
 
 def capabilities() -> dict:
     """What each job runs on and whether it is ready, for the apps and the admin page."""
-    return {kind: {"engine": (name := engine_for(kind)), "ready": is_ready(name)} for kind in ("translate", "stt", "tts")}
+    return {kind: {"engine": (name := engine_for(kind)), "ready": is_ready(name) or is_ready("sarvam")} for kind in ("translate", "stt", "tts")}
 
 
 def is_ready(engine: str) -> bool:

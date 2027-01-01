@@ -7,7 +7,7 @@ import { quickSpeakApi } from "../api";
 import { Banner, colors, Icon } from "../components/ui";
 import { useHandsFree } from "../hooks/useHandsFree";
 import { useQuickTranslate } from "../hooks/useQuickTranslate";
-import { MEETING_LANGUAGES } from "../lib/meetings";
+import { VOICE_LANGUAGES } from "../lib/languages";
 import type { QuickResult } from "../types";
 
 type Side = "top" | "bottom";
@@ -90,9 +90,9 @@ export default function FaceToFaceScreen() {
     const text = last ? (mine ? last.result.original : last.result.translation) : "";
     const isRec = t.recording === side;
     const isBusy = t.busy === side;
-    const langName = MEETING_LANGUAGES.find((l) => l.code === lang[side]);
+    const langName = VOICE_LANGUAGES.find((l) => l.code === lang[side]);
     const micDisabled = Boolean((t.recording && !isRec) || t.busy);
-    const greeting = lang[side] === "ta" ? "வணக்கம்!" : lang[side] === "hi" ? "नमस्ते!" : "Hello!";
+    const greeting = `${langName?.hello ?? "Hello"}!`;
     const avatar = <Partner side={side} active={isRec || auto.hearing} />;
 
     return (
@@ -140,7 +140,7 @@ export default function FaceToFaceScreen() {
           </View>
           {picking === side && !locked && (
             <View style={{flexDirection:"row", flexWrap:"wrap", justifyContent:"center"}}>
-              {MEETING_LANGUAGES.map(l => (
+              {VOICE_LANGUAGES.map(l => (
                 <Pressable key={l.code} accessibilityRole="radio"
                   accessibilityState={{selected:l.code === lang[side], disabled:l.code === lang[other(side)]}}
                   disabled={l.code === lang[other(side)]}

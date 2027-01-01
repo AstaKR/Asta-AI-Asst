@@ -10,6 +10,7 @@
 !deploy/
 !deploy/Caddyfile
 !deploy/*.Dockerfile
+!deploy/build-tinyasr.sh
 
 # Keep runtime state and host-specific artifacts out of every stage.
 **/.env

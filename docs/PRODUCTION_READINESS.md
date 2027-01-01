@@ -5,8 +5,7 @@
 ## Known limitations
 
 - Calls inside the app (WebRTC) work. Calls to normal phone numbers are coded but switched off until a SIP trunk, a Linux LiveKit SIP server and a real-line test exist (see TELEPHONY.md). No WhatsApp calls.
-- Two participants per call; languages ta-IN, hi-IN, en-IN (the pipeline supports any Sarvam language; the UI and
-  backend whitelist three).
+- Two participants per call; 11 languages, those with a Sarvam voice (see SPEECH_ENGINES.md).
 - Translation is per completed utterance, not simultaneous: expect a delay of roughly "end of sentence +
   STT finalisation + translation + first TTS audio". Not yet measured with the real provider.
 - Long monologues are translated only after the speaker pauses (server VAD). Overlapping speech from both people is

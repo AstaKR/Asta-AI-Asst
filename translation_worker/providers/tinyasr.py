@@ -1,4 +1,5 @@
-"""Calls with TinyASR (free, on this server) for speech to text. Translation and voice are still Sarvam's.
+"""Calls with TinyASR (free, on this server) for speech to text. Translation and voice are still Sarvam's, and Sarvam
+also hears the rest of a call in which TinyASR failed or was too slow.
 
 TinyASR's own live mode keeps a processor core busy per speaker. Here each sentence is written once, when the speaker
 pauses, which takes about a tenth of that; so there are no subtitles while someone is still speaking.
@@ -11,7 +12,7 @@ import contextlib
 import dataclasses
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 import numpy as np
@@ -20,11 +21,11 @@ from backend.integrations import tinyasr_wasm as wasm
 
 from ..config import SarvamConfig
 from .base import ProviderConfigError, ProviderError, ProviderRequestError, ProviderUnavailableError, SpeechEvent, STTStream
-from .sarvam import SarvamProvider
+from .sarvam import SARVAM_LANGUAGES, SarvamProvider
 
 log = logging.getLogger("translation_worker.tinyasr")
 
-LANGUAGES = frozenset(f"{code}-IN" for code in wasm.MODELS)
+GUESSABLE = tuple(code for code in wasm.GUESSABLE if f"{code}-IN" in SARVAM_LANGUAGES)  # those with a voice
 SECOND = wasm.RATE * 2  # bytes of PCM16
 STEP = SECOND // 10
 # A voice shorter than 0.25 s is not counted as speech, so a window hears "nothing" a little before it is all silence.
@@ -34,6 +35,7 @@ PREROLL = SECOND * 8 // 10
 HELD = SECOND * 25 // 100 // 2 * 2
 MAX_BACKLOG = SECOND * 20
 MIC_STOPPED_S = 0.6
+SLOW_S = 3.0  # waiting this long for a sentence, twice in a row, is too slow for a call
 
 
 def _float(pcm: bytes) -> bytes:
@@ -43,8 +45,10 @@ def _float(pcm: bytes) -> bytes:
 class TinyASRStream(STTStream):
     """One speaker. `language` is BCP-47, or "auto" to detect it for every sentence."""
 
-    def __init__(self, folder: Path, language: str, silence_ms: int):
+    def __init__(self, folder: Path, language: str, silence_ms: int, on_failure: Callable[[], None] = lambda: None):
         self._folder = folder
+        self._on_failure = on_failure
+        self._slow = 0
         self._language = None if language == "auto" else language.split("-")[0]
         self._window = SECOND * (silence_ms + EXTRA_WINDOW_MS) // 1000 // 2 * 2
         self._inbox = bytearray()
@@ -93,6 +97,7 @@ class TinyASRStream(STTStream):
 
     def _fail(self, error: ProviderError) -> None:
         self._error, self._closed = error, True
+        self._on_failure()
         self._queue.put_nowait(error)
 
     def _emit(self, kind: str, text: str = "", part: int = 0) -> None:
@@ -123,7 +128,7 @@ class TinyASRStream(STTStream):
             await self._call("detect", lambda d: None)  # load now, not at the first word
             if self._language:
                 await self._call(self._language, lambda r: None)
-            while True:
+            while not self._closed:
                 self._arrived.clear()
                 if len(self._inbox) < STEP:
                     try:
@@ -171,7 +176,7 @@ class TinyASRStream(STTStream):
             return
         if self._job is None:
             recognizer = await self._call(self._language, lambda r: r)
-            self._job = (recognizer, await self._call(recognizer, lambda r: r.start()))
+            self._job = (recognizer, await self._call(recognizer, lambda r: r.start(self._language)))
         recognizer, job = self._job
         audio = _float(pcm)
         if text := await self._call(recognizer, lambda r: r.push(job, audio)):
@@ -185,15 +190,20 @@ class TinyASRStream(STTStream):
         began = time.monotonic()
         if not self._language:
             audio, self._spoken = _float(self._spoken), b""
-            self._detected = await self._call("detect", lambda d: d.detect(audio)) or ""
-            text = await self._call(self._detected, lambda r: r.transcribe(audio)) if self._detected else ""
+            found = await self._call("detect", lambda d: d.detect(audio, GUESSABLE))
+            self._detected = found[0] if found else ""
+            text = await self._call(self._detected, lambda r: r.transcribe(audio, self._detected)) if found else ""
         elif self._job:
             (recognizer, job), self._job = self._job, None
             text = await self._call(recognizer, lambda r: r.finish(job))
         else:
             text = ""
-        log.info("TinyASR needed %.1f s after a %.1f s sentence", time.monotonic() - began, self._length / SECOND)
+        took = time.monotonic() - began
+        log.info("TinyASR needed %.1f s after a %.1f s sentence", took, self._length / SECOND)
         self._emit("final", text)
+        self._slow = self._slow + 1 if took > SLOW_S else 0
+        if self._slow == 2:
+            self._fail(ProviderUnavailableError("TinyASR is too slow on this server"))
 
     async def _drop_job(self) -> None:
         if self._job:
@@ -211,9 +221,17 @@ class TinyASRProvider(SarvamProvider):
         if not wasm.ready(folder):
             raise ProviderConfigError("TinyASR is chosen for calls but is not installed for the call worker (manage.py fetch_tinyasr).")
         self._folder, self._silence_ms = folder, silence_ms
-        self.capabilities = dataclasses.replace(self.capabilities, partial_transcripts=False, languages=LANGUAGES)
+        self.capabilities = dataclasses.replace(self.capabilities, partial_transcripts=False)
+        self._gave_up = False
 
     async def open_stt_stream(self, language: str) -> STTStream:
         if language != "auto" and not self.supports_language(language):
             raise ProviderRequestError(f"Unsupported language {language}")
-        return TinyASRStream(self._folder, language, self._silence_ms)
+        if self._gave_up or (language != "auto" and language.split("-")[0] not in wasm.MODELS):
+            return await super().open_stt_stream(language)
+        return TinyASRStream(self._folder, language, self._silence_ms, self._give_up)
+
+    def _give_up(self) -> None:
+        if not self._gave_up:
+            log.warning("TinyASR gave up; Sarvam hears the rest of this call")
+        self._gave_up = True

@@ -23,7 +23,7 @@ from rest_framework.views import APIView
 from accounts.models import get_preference
 from meetings import audio as audio_lib
 from meetings.errors import BudgetExceeded, ProviderError
-from meetings.languages import AUTO, MEETING_LANGUAGES, from_bcp47, to_bcp47
+from meetings.languages import AUTO, MEETING_LANGUAGES, VOICE_LANGUAGES, from_bcp47, to_bcp47
 from integrations.engines import Engines
 from meetings.services import check_budget
 
@@ -111,7 +111,7 @@ class _QuickView(APIView):
         timings["translate"] = round(time.perf_counter() - started, 3)
         audio, tts_chars = None, 0
         started = time.perf_counter()
-        if data["speak"] and translation:
+        if data["speak"] and translation and target in VOICE_LANGUAGES:
             if client.billed("tts"):
                 self._check_tts(len(translation))
                 tts_chars = len(translation)
@@ -203,12 +203,15 @@ class QuickSpeechView(_QuickView):
 
         def go():
             client = Engines()
-            stt_seconds = info.duration_seconds if client.billed("stt") else 0
-            if stt_seconds:
-                check_budget(stt_seconds=stt_seconds)
             given = data["source_language"]
             t0 = time.perf_counter()
-            text, detected = client.speech_to_text(wav, None if given == AUTO else to_bcp47(given))
+            text, detected = client.speech_to_text(
+                wav,
+                None if given == AUTO else to_bcp47(given),
+                among=[to_bcp47(x) for x in data["pair"]],
+                before_paid=lambda: check_budget(stt_seconds=info.duration_seconds),
+            )
+            stt_seconds = info.duration_seconds if client.heard_by == "sarvam" else 0
             stt_time = round(time.perf_counter() - t0, 3)
             if not text:
                 QuickUsage.objects.create(
@@ -234,12 +237,12 @@ class QuickSpeechView(_QuickView):
 
 class SpeakSerializer(serializers.Serializer):
     text = serializers.CharField(max_length=settings.QUICK_MAX_TEXT_CHARS, trim_whitespace=True)
-    language = serializers.ChoiceField(choices=LANGUAGE_CHOICES)
+    language = serializers.ChoiceField(choices=list(VOICE_LANGUAGES))
     voice = serializers.ChoiceField(choices=settings.SUPPORTED_VOICES, required=False)
 
 
 class QuickSpeakView(_QuickView):
-    """Voice for text that is already translated. Clients show the translation first (call text/speech with
+    """Voice (only for VOICE_LANGUAGES) for text that is already translated. Clients show the translation first (call text/speech with
     speak=false) and fetch the voice here, so the slow text-to-speech step never delays the text."""
 
     def post(self, request):

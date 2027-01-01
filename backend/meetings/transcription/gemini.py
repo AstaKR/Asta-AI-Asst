@@ -22,10 +22,12 @@ from integrations import secrets
 
 from ..errors import ProviderNotConfigured
 from ..gemini_client import generate_json
+from ..languages import MEETING_LANGUAGES
 from .base import ProgressCallback, Segment, Transcriber
 
 log = logging.getLogger(__name__)
-LANGS = {"ta": "Tamil", "hi": "Hindi", "en": "English"}
+LANGS = MEETING_LANGUAGES
+CODES = ", ".join(f"{code} = {name}" for code, name in LANGS.items())
 
 SCHEMA = {
     "type": "OBJECT",
@@ -38,7 +40,7 @@ SCHEMA = {
                     "speaker": {"type": "STRING"},
                     "start": {"type": "STRING", "description": "MM:SS from the start of this audio"},
                     "end": {"type": "STRING", "description": "MM:SS from the start of this audio"},
-                    "language": {"type": "STRING", "enum": ["ta", "hi", "en", "other"]},
+                    "language": {"type": "STRING", "enum": [*LANGS, "other"]},
                     "text": {"type": "STRING"},
                 },
                 "required": ["speaker", "start", "end", "language", "text"],
@@ -48,11 +50,12 @@ SCHEMA = {
     "required": ["segments"],
 }
 
-PROMPT = """Transcribe this meeting audio exactly as spoken. Several people may be talking; the speech may mix Tamil, Hindi and English.
+PROMPT = """Transcribe this meeting audio exactly as spoken. Several people may be talking; the speech may mix Indian languages and English.
 
 Rules:
 - Return one segment per speaker turn (split a very long turn at sentence ends, at most ~30 seconds each).
 - "speaker" is "Speaker 1", "Speaker 2", ... Use the same label for the same voice throughout. Do not invent names.
+- "language" is its code: {codes}, or other.
 - Write each language in its own script (Tamil in Tamil script, Hindi in Devanagari, English in Latin). Do not translate.
 - "start" and "end" are MM:SS counted from the start of THIS audio.
 - Do not add words that were not said. Skip silence, music and background noise. If nobody speaks, return an empty list.{context}"""
@@ -130,7 +133,7 @@ class GeminiTranscriber(Transcriber):
     def _generate(self, mp3: bytes, context: str, language: str | None) -> list[dict]:
         hint = f"\nThe main spoken language is {LANGS[language]}." if language in LANGS else ""
         parts = [
-            {"text": PROMPT.format(context=hint + context)},
+            {"text": PROMPT.format(context=hint + context, codes=CODES)},
             {"inline_data": {"mime_type": "audio/mp3", "data": base64.b64encode(mp3).decode()}},
         ]
         result = generate_json(self.http, self.key, self.model, parts, schema=SCHEMA, what="a transcript")

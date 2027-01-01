@@ -1,3 +1,4 @@
+import { ASSISTANT_LANGUAGES } from "../lib/languages";
 import { router, usePathname, type Href } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -55,7 +56,8 @@ export function RobotProvider({ children }: { children: ReactNode }) {
   const path = usePathname();
   const voice = useQuickTranslate();
   const { start, stop, play, cancel, discard } = voice;
-  const language = (user?.preferences.spoken_language ?? "en-IN").slice(0, 2);
+  const mine = user?.preferences.spoken_language.split("-")[0];
+  const language = ASSISTANT_LANGUAGES.find((l) => l.code === mine)?.code ?? "en";
 
   const [heard, setHeard] = useState("");
   const [said, setSaid] = useState("");

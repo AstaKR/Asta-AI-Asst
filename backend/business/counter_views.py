@@ -160,7 +160,7 @@ class _CounterMixin:
         try:
             response = fn()
         except ProviderRequestError:
-            return Response({"detail": "Please speak or type Tamil, Hindi or English.", "code": "unsupported_text"}, status=422)
+            return Response({"detail": "That could not be understood. Please check the chosen language and try again.", "code": "unsupported_text"}, status=422)
         except BudgetExceeded:
             return Response({"detail": BUSY, "code": "provider"}, status=status.HTTP_429_TOO_MANY_REQUESTS)
         except ProviderError:

@@ -12,14 +12,13 @@ import { ArrowIcon, CameraIcon, ClockIcon, KeypadIcon, PencilIcon, PhoneIcon, Se
 import "./dial.css";
 import { ErrorBanner, Layout } from "../components/Layout";
 import { setSound, soundOn } from "../lib/dtmf";
-import { NATIVE_NAMES } from "../lib/languages";
+import { LANGUAGE_NAMES, NATIVE_NAMES } from "../lib/languages";
 import type { RobotRequest } from "../lib/robot";
 import { avatarColor, initialOf, matchContacts } from "../lib/smartDial";
 import type { Contact, DirectCall, PhoneCall, PhoneConfig } from "../types";
 
 type Tab = "keypad" | "contacts" | "recent";
 type Line = "app" | "phone";
-const CALLER_LANGUAGES = ["", "ta-IN", "hi-IN", "en-IN"]; // "" = detect from their speech
 const PHONE_STATUS: Record<PhoneCall["status"], string> = { ringing: "Ringing", answered: "In call", missed: "Missed", declined: "Declined", failed: "Failed", ended: "Ended" };
 const TABS: { key: Tab; label: string; icon: typeof KeypadIcon }[] = [
   { key: "keypad", label: "Keypad", icon: KeypadIcon },
@@ -303,21 +302,15 @@ export function DialPage() {
         </div>
         {line === "phone" && (
           <div className="px-2 pt-1 pb-1">
-            <p className="label">They speak</p>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What the person you call speaks">
-              {CALLER_LANGUAGES.map((l) => (
-                <button
-                  key={l || "auto"}
-                  type="button"
-                  role="radio"
-                  aria-checked={callerLanguage === l}
-                  onClick={() => setCallerLanguage(l)}
-                  className={`rounded-full border-2 border-edge px-3 py-1 text-sm font-bold ${callerLanguage === l ? "bg-saffron text-[#1c1712]" : "bg-surface"} ${l ? scriptFont(l) : ""}`}
-                >
-                  {l ? NATIVE_NAMES[l] : "Detect"}
-                </button>
-              ))}
-            </div>
+            <label>
+              <span className="label">They speak</span>
+              <select className="field" value={callerLanguage} onChange={(e) => setCallerLanguage(e.target.value)}>
+                <option value="">Detect from their speech</option>
+                {Object.entries(LANGUAGE_NAMES).map(([code, name]) => (
+                  <option key={code} value={code}>{code === "en-IN" ? name : `${name} · ${NATIVE_NAMES[code]}`}</option>
+                ))}
+              </select>
+            </label>
             <p className="mt-2 text-xs text-muted">You hear them in your language. They hear a short notice that the call is translated by AI.</p>
           </div>
         )}
