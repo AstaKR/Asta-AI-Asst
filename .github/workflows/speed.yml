@@ -1,0 +1,36 @@
+name: TinyASR speed
+on:
+  push:
+    branches: [tinyasr-speed-test]
+permissions:
+  contents: read
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [388ffb2eb7d3ba39d9c6b39272f2d6a47b1dc454, 82df8aaa266baacd80f54f80459028dd24e55b31]
+        copy: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install wasmtime==51.0.0 numpy soundfile
+      - name: Source and models
+        run: |
+          git clone -q --filter=blob:none --no-checkout https://github.com/dkaraush/tinyasr src && cd src
+          git sparse-checkout set --no-cone /src/ /include/ /Cargo.toml /Cargo.lock /web/tinyasr-relaxed.wasm /models/silero_vad.onnx.gz /models/tinylid.bin.gz \
+            /models/ta-te-kn-ml.tzf.gz /models/hi-mr-ur.tzf.gz /models/bn.tzf.gz /models/gu-bn-pa-si-or-as.tzf.gz
+          git checkout -q ${{ matrix.ref }} && gunzip models/*.gz && ls -l models
+      - run: cd src && rustc --version && cargo rustc --release --features c-api --crate-type cdylib && ls -l target/release/*.so
+      - run: python clips.py
+      - run: lscpu | grep -E "Model name|^CPU\(s\)|Thread|MHz"; grep -oE "avx2|avx512f|avx512_vnni|avx_vnni" /proc/cpuinfo | sort -u | tr '\n' ' '
+      - name: Two processors, as on the server
+        run: taskset -c 0,1 python speed.py
+      - name: All Indian languages
+        run: python languages.py
