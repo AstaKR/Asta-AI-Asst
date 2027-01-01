@@ -70,7 +70,6 @@ function EngineNote({ caps }: { caps: AICapabilities | null }) {
 /** Text and voice translation between Tamil, Hindi and English, with spoken output. */
 export function TranslatePage() {
   const [recent, setRecent] = useState<QuickResult[]>([]);
-  const [showRecent, setShowRecent] = useState(false);
   const [focused, setFocused] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
   const [source, setSource] = useState("en");
@@ -145,7 +144,7 @@ export function TranslatePage() {
     if (!r.translation) return;
     setRecent(list => [{ ...r, audio: null }, ...list.filter(item =>
       item.original !== r.original || item.source_language !== r.source_language || item.target_language !== r.target_language
-    )].slice(0, 10));
+    )].slice(0, 20));
   }
 
   // "Say thank you in Hindi": the robot sends the words here once, and this page says the result.
@@ -171,7 +170,6 @@ export function TranslatePage() {
     if (!trimmed) return setError("Type or speak something to translate.");
     if (source === "auto") return setError("Choose the language of the typed text.");
     setError("");
-    setShowRecent(false);
     stopAudio();
     // Reuse only this page's recent text, never speech audio or another language pair.
     const previous = !speak && recent.find(item => item.original === trimmed &&
@@ -224,7 +222,6 @@ export function TranslatePage() {
 
   async function startRecording() {
     setError("");
-    setShowRecent(false);
     const format = pickRecorderFormat((m) => MediaRecorder.isTypeSupported(m));
     if (!format) return setError("This browser cannot record audio in a supported format.");
     stopAudio();
@@ -263,6 +260,7 @@ export function TranslatePage() {
       else setError("No sound was recorded. Try speaking again.");
     };
     recorder.current = rec;
+    clear(); // each speech starts in an empty box; the last one is already in the history
     setSeconds(0);
     setRecording(true);
   }
@@ -340,27 +338,7 @@ export function TranslatePage() {
       <div className="phrase">
         <header>
           <h1 className="page-title">Translate</h1>
-          <button disabled={locked} aria-expanded={showRecent} onClick={() => setShowRecent(!showRecent)}>
-            <ClockIcon width={18} height={18} /> Recent {recent.length || ""}
-          </button>
         </header>
-        {showRecent && (
-          <section className="phrase-history" aria-label="Recent translations">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm text-muted">{recent.length ? "Last 10 phrases on this page" : "No translations yet"}</p>
-              {!!recent.length && <button onClick={() => setRecent([])}>Clear history</button>}
-            </div>
-            {recent.map((r,i) => (
-              <button key={i} disabled={locked} onClick={() => {
-                invalidate(); setText(r.original); setSource(r.source_language);
-                setTarget(r.target_language); setResult(r); setShowRecent(false);
-              }}>
-                <span lang={r.source_language}>{r.original}</span>
-                <strong lang={r.target_language}>{r.translation}</strong>
-              </button>
-            ))}
-          </section>
-        )}
         <fieldset className="phrase-pair" disabled={locked}>
           <label>From<LanguageSelect id="from" value={source} onChange={v => choose(v, target)} allowDetect /></label>
           <SwapButton onClick={swap} disabled={source === "auto"} />
@@ -423,6 +401,23 @@ export function TranslatePage() {
             invalidate(); setText(phrase); editor.current?.focus();
           }}>{phrase}</button>)}
         </div>}
+        {!!recent.length && (
+          <section className="phrase-history" aria-label="History">
+            <div>
+              <h2><ClockIcon width={18} height={18} /> History</h2>
+              <button disabled={locked} onClick={() => setRecent([])}>Clear history</button>
+            </div>
+            {recent.map((r, i) => (
+              <button key={recent.length - i} disabled={locked} onClick={() => {
+                invalidate(); setText(r.original); setSource(r.source_language);
+                setTarget(r.target_language); setResult(r);
+              }}>
+                <span lang={r.source_language}>{r.original}</span>
+                <strong lang={r.target_language}>{r.translation}</strong>
+              </button>
+            ))}
+          </section>
+        )}
         <div className="mt-6 text-center"><EngineNote caps={caps} /></div>
       </div>
     </Layout>

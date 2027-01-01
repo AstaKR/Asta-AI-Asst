@@ -25,6 +25,9 @@
 	# React single-page app
 	handle {
 		root * /srv/web
+		# Ask for the page again after an update, or browsers keep showing the old version.
+		@page not path /assets/*
+		header @page Cache-Control no-cache
 		try_files {path} /index.html
 		file_server
 	}
