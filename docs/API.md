@@ -121,7 +121,7 @@ Provider failures return `502 provider`; a used-up daily budget returns `429 bud
 | GET | `/admin/keys/` | Source and last 4 characters only, never the key |
 | PUT / DELETE | `/admin/keys/{name}/` | `{value}`; stored encrypted |
 | POST | `/admin/keys/{name}/test/` | One tiny real request |
-| GET, PUT | `/admin/speech-engine/` | `{engine: sarvam or tinyasr}`. See [SPEECH_ENGINES.md](SPEECH_ENGINES.md) |
+| GET, PUT | `/admin/speech-engine/` | `{engine: sarvam or tinyasr, calls?: true for the choice for calls}`. See [SPEECH_ENGINES.md](SPEECH_ENGINES.md) |
 
 ## Business counters
 

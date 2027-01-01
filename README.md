@@ -22,8 +22,8 @@ What differs: [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md).
 
 | Area | State |
 |---|---|
-| Backend API | 397 tests pass |
-| Translation worker | 86 tests pass (mocked provider) |
+| Backend API | 399 tests pass |
+| Translation worker | 97 tests pass (mocked provider) |
 | Web app | 87 tests pass; type check and build clean |
 | Android app | Type check and lint clean; no automated tests |
 | Calls, routing and per-listener audio on a real LiveKit server | Verified in October ([docs/TEST_REPORT.md](docs/TEST_REPORT.md)) |

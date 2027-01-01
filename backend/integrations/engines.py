@@ -1,7 +1,8 @@
 """Routes each AI job (translate / speech-to-text / text-to-speech) to its engine.
 
 Translation and voice: Sarvam (cloud, paid). Speech-to-text: Sarvam or TinyASR (free, on this server), one at a time:
-the administrator's choice, else STT_ENGINE. If the chosen one fails the user sees an error; the other never steps in.
+the administrator's choice, else STT_ENGINE. Calls have their own choice ("call_stt", else CALL_STT_ENGINE), which
+the call worker asks for when a call starts. If the chosen one fails the user sees an error; the other never steps in.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from meetings.errors import ProviderNotConfigured
 
 from . import secrets, tinyasr
 
-ENGINES = {"translate": ("sarvam",), "stt": ("sarvam", "tinyasr"), "tts": ("sarvam",)}
+ENGINES = {"translate": ("sarvam",), "stt": ("sarvam", "tinyasr"), "call_stt": ("sarvam", "tinyasr"), "tts": ("sarvam",)}
 
 
 def chosen(kind: str) -> str | None:
@@ -23,9 +24,9 @@ def chosen(kind: str) -> str | None:
 
 
 def engine_for(kind: str) -> str:
-    if kind == "stt" and (picked := chosen(kind)):
+    if kind in ("stt", "call_stt") and (picked := chosen(kind)):
         return picked
-    engine = {"translate": settings.TRANSLATE_ENGINE, "stt": settings.STT_ENGINE, "tts": settings.TTS_ENGINE}[kind]
+    engine = {"translate": settings.TRANSLATE_ENGINE, "stt": settings.STT_ENGINE, "call_stt": settings.CALL_STT_ENGINE, "tts": settings.TTS_ENGINE}[kind]
     if engine not in ENGINES[kind]:
         raise ProviderNotConfigured(f"Unknown {kind} engine {engine!r} (use {' or '.join(ENGINES[kind])}).")
     return engine
@@ -65,7 +66,7 @@ class Engines:
 
 def capabilities() -> dict:
     """What each job runs on and whether it is ready, for the apps and the admin page."""
-    return {kind: {"engine": (name := engine_for(kind)), "ready": is_ready(name)} for kind in ENGINES}
+    return {kind: {"engine": (name := engine_for(kind)), "ready": is_ready(name)} for kind in ("translate", "stt", "tts")}
 
 
 def is_ready(engine: str) -> bool:

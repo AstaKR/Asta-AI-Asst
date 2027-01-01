@@ -68,6 +68,9 @@ class WorkerConfig:
     phone_announcement: bool
     noise_filter: str
     sarvam: SarvamConfig
+    stt_engine: str = "sarvam"  # sarvam | tinyasr; the administrator's choice replaces it when a call starts
+    tinyasr_dir: str = ""
+    tinyasr_silence_ms: int = 700  # a shorter pause splits sentences more often, and TinyASR then hears more words wrong
 
 
 def load_config() -> WorkerConfig:
@@ -102,6 +105,9 @@ def load_config() -> WorkerConfig:
             default_speaker=os.environ.get("SARVAM_DEFAULT_SPEAKER", "shubh"),
             timeout=_float("PROVIDER_TIMEOUT_SECONDS", 10),
         ),
+        stt_engine=os.environ.get("CALL_STT_ENGINE", "").strip() or "sarvam",
+        tinyasr_silence_ms=max(300, _int("TINYASR_SILENCE_MS", 700)),
+        tinyasr_dir=os.environ.get("TINYASR_DIR", "").strip() or str(Path(__file__).resolve().parent.parent / "tools" / "tinyasr"),
     )
 
 
@@ -115,9 +121,9 @@ PHONE_ANNOUNCEMENTS = {
 
 
 async def with_backend_keys(cfg: WorkerConfig, http=None) -> WorkerConfig:
-    """Use the Sarvam key an admin set in the web app (GET /api/internal/provider-keys/), else the env key.
+    """Use the Sarvam key and speech engine an admin set in the web app (GET /api/internal/provider-keys/), else the env.
 
-    Fetched per call so a changed key applies to the next call without restarting the worker.
+    Fetched per call so a change applies to the next call without restarting the worker.
     """
     import dataclasses
     import logging
@@ -133,10 +139,10 @@ async def with_backend_keys(cfg: WorkerConfig, http=None) -> WorkerConfig:
         finally:
             if http is None:
                 await client.aclose()
-        key = (resp.json().get("sarvam_api_key") or "").strip() if resp.status_code == 200 else ""
+        found = resp.json() if resp.status_code == 200 else {}
+        key = (found.get("sarvam_api_key") or "").strip() or cfg.sarvam.api_key
+        engine = found.get("stt_engine") or cfg.stt_engine
     except Exception as exc:  # backend unreachable: keep the env key
         logging.getLogger(__name__).warning("could not fetch provider keys from backend: %s", exc.__class__.__name__)
         return cfg
-    if not key or key == cfg.sarvam.api_key:
-        return cfg
-    return dataclasses.replace(cfg, sarvam=dataclasses.replace(cfg.sarvam, api_key=key))
+    return dataclasses.replace(cfg, stt_engine=engine, sarvam=dataclasses.replace(cfg.sarvam, api_key=key))

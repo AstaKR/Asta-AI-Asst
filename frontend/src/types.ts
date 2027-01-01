@@ -325,6 +325,7 @@ export interface ProviderKeyStatus {
 /** What turns speech into text; an administrator picks one. */
 export interface SpeechEngine {
   engine: string;
+  calls?: string; // missing on an older server
   options: { name: string; ready: boolean }[];
 }
 

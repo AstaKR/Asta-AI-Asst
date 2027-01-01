@@ -8,7 +8,7 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from integrations import tinyasr
-from integrations.engines import Engines
+from integrations.engines import Engines, engine_for
 from integrations.models import EngineChoice, SecretAuditLog
 from meetings.errors import ProviderNotConfigured
 from quick.models import QuickUsage
@@ -49,7 +49,7 @@ def test_only_admins_may_see_or_change_it(db):
 
 def test_starts_on_sarvam_and_refuses_an_engine_that_is_not_installed(db):
     c = client(True)
-    assert c.get(URL).json() == {"engine": "sarvam", "options": [{"name": "sarvam", "ready": True}, {"name": "tinyasr", "ready": False}]}
+    assert c.get(URL).json() == {"engine": "sarvam", "calls": "sarvam", "options": [{"name": "sarvam", "ready": True}, {"name": "tinyasr", "ready": False}]}
     resp = c.put(URL, {"engine": "tinyasr"}, format="json")
     assert resp.status_code == 400 and "fetch_tinyasr" in resp.json()["detail"]
     assert c.put(URL, {"engine": "whisper"}, format="json").status_code == 400
@@ -60,6 +60,7 @@ def test_switching_there_and_back_is_logged(db, installed):
     c = client(True)
     assert c.put(URL, {"engine": "tinyasr"}, format="json").json()["engine"] == "tinyasr"
     assert Engines().names == {"translate": "sarvam", "stt": "tinyasr", "tts": "sarvam"}
+    assert engine_for("call_stt") == "sarvam"  # calls have their own choice
     assert c.put(URL, {"engine": "sarvam"}, format="json").json()["engine"] == "sarvam"
     assert [a.detail for a in SecretAuditLog.objects.order_by("id")] == ["tinyasr", "sarvam"]
 
@@ -99,8 +100,19 @@ def test_fetch_keeps_only_files_with_the_right_checksum(monkeypatch, tmp_path):
     assert list(tinyasr.fetch()) == []
 
 
-def test_docker_image_uses_the_same_files():
-    docker = (Path(__file__).resolve().parents[3] / "deploy" / "backend.Dockerfile").read_text(encoding="utf-8")
+def test_calls_have_their_own_choice_and_the_worker_is_told(db, installed, settings):
+    settings.WORKER_SHARED_SECRET = "worker-secret"
+    c = client(True)
+    data = c.put(URL, {"engine": "tinyasr", "calls": True}, format="json").json()
+    assert (data["engine"], data["calls"]) == ("sarvam", "tinyasr")
+    assert SecretAuditLog.objects.get().name == "calls_speech_to_text"
+    told = APIClient().get("/api/internal/provider-keys/", HTTP_X_WORKER_SECRET="worker-secret").json()
+    assert told["stt_engine"] == "tinyasr"
+
+
+@pytest.mark.parametrize("image", ["backend", "worker"])
+def test_docker_images_use_the_same_files(image):
+    docker = (Path(__file__).resolve().parents[3] / "deploy" / f"{image}.Dockerfile").read_text(encoding="utf-8")
     found = re.findall(r"sha256:(\w+) https://raw\.githubusercontent\.com/dkaraush/tinyasr/(\w+)/(\S+) /app/tools/tinyasr/(\S+)", docker)
     assert {name: (path, digest) for digest, _, path, name in found} == tinyasr.FILES
     assert {commit for _, commit, _, _ in found} == {tinyasr.COMMIT}

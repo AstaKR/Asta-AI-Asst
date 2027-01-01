@@ -27,12 +27,11 @@ export function SpeechEngineCard({ onError, onSaved }: { onError: (m: string) =>
     adminApi.speechEngine().then(setData).catch(() => undefined); // an older server has no choice to show
   }, []);
 
-  async function pick(name: string) {
-    if (!data || name === data.engine) return;
-    setSaving(name);
+  async function pick(name: string, calls: boolean) {
+    setSaving(`${calls}${name}`);
     onError("");
     try {
-      setData(await adminApi.setSpeechEngine(name));
+      setData(await adminApi.setSpeechEngine(name, calls));
       onSaved();
     } catch (err) {
       onError(err instanceof ApiError ? err.message : "Could not change the engine");
@@ -43,22 +42,30 @@ export function SpeechEngineCard({ onError, onSaved }: { onError: (m: string) =>
 
   if (!data) return null;
   return (
-    <fieldset className="card mb-6 p-5">
-      <legend className="sr-only">Speech to text engine</legend>
+    <section className="card mb-6 p-5">
       <h2 className="font-semibold text-ink">Speech to text</h2>
-      <p className="mt-1 text-sm text-muted">
-        Used in Translate, Face to face, dictation and shop counters. Only the chosen one runs. Calls stay on Sarvam and meetings keep their own engine. Translation and voice always use Sarvam.
-      </p>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <p className="mt-1 text-sm text-muted">Only the chosen one runs. Translation and voice always use Sarvam, and meetings keep their own engine.</p>
+      {choices("Translate, Face to face, dictation and shop counters", data.engine, false)}
+      {data.calls && choices("Calls", data.calls, true, "Applies from the next call. With TinyASR, subtitles appear when a sentence is finished, not while someone is speaking.")}
+    </section>
+  );
+
+  function choices(title: string, chosen: string, calls: boolean, note = "") {
+    if (!data) return null;
+    return (
+    <fieldset className="mt-5">
+      <legend className="text-sm font-semibold text-ink">{title}</legend>
+      {note && <p className="mt-1 text-xs text-muted">{note}</p>}
+      <div className="mt-2 grid gap-3 sm:grid-cols-2">
         {data.options.map(({ name, ready }) => {
           const e = ENGINES[name] ?? { title: name, cost: "", about: "", missing: "Not ready." };
-          const on = name === data.engine;
+          const on = name === chosen;
           return (
             <label key={name} className={`flex gap-3 rounded-2xl border p-4 ${on ? "border-brand bg-brand-soft" : "border-line"} ${ready ? "cursor-pointer" : ""}`}>
-              <input type="radio" name="speech-engine" className="mt-1 size-4 shrink-0 accent-brand" checked={on} disabled={!ready || Boolean(saving)} onChange={() => void pick(name)} />
+              <input type="radio" name={calls ? "call-speech-engine" : "speech-engine"} className="mt-1 size-4 shrink-0 accent-brand" checked={on} disabled={!ready || Boolean(saving)} onChange={() => void pick(name, calls)} />
               <span>
                 <span className="block font-semibold text-ink">
-                  {e.title} {saving === name && <span className="text-sm font-normal text-muted">Saving…</span>}
+                  {e.title} {saving === `${calls}${name}` && <span className="text-sm font-normal text-muted">Saving…</span>}
                 </span>
                 <span className="block text-sm text-ink">{e.cost}</span>
                 <span className="mt-1 block text-xs text-muted">{e.about}</span>
@@ -69,5 +76,6 @@ export function SpeechEngineCard({ onError, onSaved }: { onError: (m: string) =>
         })}
       </div>
     </fieldset>
-  );
+    );
+  }
 }
