@@ -35,6 +35,7 @@ Staff can GET `/admin/monitoring/` for counts and last occurrence times in 12 fi
 | PUT | `/auth/phone/` | `{number, code}` checks the signed-in user's active challenge and returns the updated user. Another verified owner yields 409 after proof. |
 | DELETE | `/auth/phone/` | Removes the number and cancels pending verification. Returns the updated user. |
 | POST | `/auth/password/change/` | `{old_password, new_password}` → `204`; `400` for a wrong current password or a weak new one. This device stays signed in |
+| POST | `/auth/delete/` | `{password}` → `204`: deletes the account for good. `400` wrong password, `409` administrators and businesses whose subscription still renews |
 | POST | `/auth/email/request/` | `{email?}` → `{sent_to, expires_in, resend_in}`. Sends a code for the requested address. The current recovery address stays active until verification succeeds. Authenticated user responses include `email_verification` with `email`, `sent_to`, `expires_in`, and `resend_in` while a code is pending. `409 email_taken` if another account confirmed it |
 | POST | `/auth/email/verify/` | `{code}` → user with `email_verified: true` |
 | GET / PUT | `/preferences/` | `{display_name, spoken_language, listen_language, voice, show_subtitles, original_voice_volume (0-100)}`; PUT is partial; languages/voices validated |
@@ -122,6 +123,7 @@ Provider failures return `502 provider`; a used-up daily budget returns `429 bud
 | PUT / DELETE | `/admin/keys/{name}/` | `{value}`; stored encrypted |
 | POST | `/admin/keys/{name}/test/` | One tiny real request |
 | GET, PUT | `/admin/speech-engine/` | `{engine: sarvam or tinyasr, calls?: true for the choice for calls}`. See [SPEECH_ENGINES.md](SPEECH_ENGINES.md) |
+| GET | `/site-contact/` | Public: `{business_name, email, phone, address}` for the Contact page. Admins change it with `PUT /admin/site-contact/` |
 
 ## Business counters
 

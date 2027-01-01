@@ -323,6 +323,13 @@ export interface ProviderKeyStatus {
 }
 
 /** What turns speech into text; an administrator picks one. */
+export interface SiteContact {
+  business_name: string;
+  email: string;
+  phone: string;
+  address: string;
+}
+
 export interface SpeechEngine {
   engine: string;
   calls?: string; // missing on an older server

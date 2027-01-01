@@ -2,6 +2,7 @@ import type {
   AdminOverview,
   AdminUser,
   KeysPayload,
+  SiteContact,
   SpeechEngine,
   MeetingActionItem,
   MeetingConfig,
@@ -145,6 +146,8 @@ export const api = {
   verifyEmail: (code: string) => request<User>("/auth/email/verify/", "POST", { code }),
   changePassword: (old_password: string, new_password: string) =>
     request<void>("/auth/password/change/", "POST", { old_password, new_password }),
+  deleteAccount: (password: string) => request<void>("/auth/delete/", "POST", { password }),
+  siteContact: () => request<SiteContact>("/site-contact/"),
   requestPasswordReset: (email: string) =>
     request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/password/reset/request/", "POST", { email }),
   confirmPasswordReset: (email: string, code: string, new_password: string) =>
@@ -317,6 +320,7 @@ export const adminApi = {
   clearKey: (name: string) => request<KeysPayload>(`/admin/keys/${name}/`, "DELETE"),
   speechEngine: () => request<SpeechEngine>("/admin/speech-engine/"),
   setSpeechEngine: (engine: string, calls: boolean) => request<SpeechEngine>("/admin/speech-engine/", "PUT", { engine, calls }),
+  setSiteContact: (body: SiteContact) => request<SiteContact>("/admin/site-contact/", "PUT", body),
   testKey: (name: string) => request<{ ok: boolean; detail: string }>(`/admin/keys/${name}/test/`, "POST"),
 };
 

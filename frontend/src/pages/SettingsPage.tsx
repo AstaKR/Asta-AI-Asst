@@ -152,6 +152,7 @@ export function SettingsPage() {
               <PasswordCard />
               <h3 className="border-t border-line pt-5 font-bold">Call privacy</h3>
               <p className="mt-1 text-sm text-muted">Saving a call requires everyone’s consent. To stop people reaching you by number, remove your mobile number in <Link className="text-brand underline" to="#account">Profile</Link>.</p>
+              <DeleteAccountCard />
             </div>
             <div hidden={section.id !== "usage"}>
               {section.id === "usage" && <PlanCard />}
@@ -179,6 +180,48 @@ export function SettingsPage() {
         </div>
       </div>
     </Layout>
+  );
+}
+
+function DeleteAccountCard() {
+  const { user, setUser } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (user?.is_staff) return null; // the server refuses it for administrators
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api.deleteAccount(password);
+      setUser(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not delete the account");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mt-6 space-y-3 border-t border-line pt-5">
+      <h3 className="font-bold">Delete account</h3>
+      <p className="text-sm text-muted">Removes your profile, contacts, meetings, recordings and paid days for good. <Link className="text-brand underline" to="/delete-account">What is removed</Link></p>
+      {!open ? <button className="btn-ghost text-danger" onClick={() => setOpen(true)}>Delete my account</button> : (
+        <form onSubmit={e => void submit(e)} className="space-y-3">
+          {error && <ErrorBanner message={error} />}
+          <label className="block">
+            <span className="label">Enter your password to confirm. This cannot be undone.</span>
+            <input autoFocus className="field" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+          </label>
+          <div className="flex flex-wrap gap-3">
+            <button className="btn-danger" disabled={busy || !password}>{busy ? "Deleting…" : "Delete for good"}</button>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setOpen(false); setPassword(""); setError(""); }}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 

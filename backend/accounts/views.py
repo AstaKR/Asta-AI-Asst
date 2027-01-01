@@ -18,6 +18,7 @@ from . import sms
 from . import mail
 from . import push
 from . import throttle as login_throttle
+from .deletion import CannotDelete, delete_account
 from .models import OTPChallenge, PushDevice, VerifiedEmail, get_preference
 from .serializers import (
     ChangePasswordSerializer,
@@ -219,6 +220,24 @@ class ChangePasswordView(APIView):
         user.save(update_fields=["password"])
         OTPChallenge.objects.filter(owner=user, consumed=False).update(consumed=True)
         update_session_auth_hash(request, user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DeleteAccountView(APIView):
+    """Deletes the signed-in user's account for good. The password is asked again."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
+
+    def post(self, request):
+        user = request.user
+        if not user.check_password(str(request.data.get("password", ""))):
+            return Response({"detail": "Password is incorrect."}, status=400)
+        try:
+            delete_account(user)
+        except CannotDelete as exc:
+            return Response({"detail": str(exc), "code": "cannot_delete"}, status=409)
+        logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

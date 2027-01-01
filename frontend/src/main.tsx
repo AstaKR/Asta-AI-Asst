@@ -41,6 +41,7 @@ const SummaryPage = lazy(() => import("./pages/SummaryPage").then((m) => ({ defa
 const TranslatePage = lazy(() => import("./pages/TranslatePage").then((m) => ({ default: m.TranslatePage })));
 const BusinessPage = lazy(() => import("./pages/BusinessPage").then((m) => ({ default: m.BusinessPage })));
 const GuidePage = lazy(() => import("./pages/GuidePage").then((m) => ({ default: m.GuidePage })));
+const LegalPage = lazy(() => import("./pages/LegalPage").then((m) => ({ default: m.LegalPage })));
 const CounterPage = lazy(() => import("./pages/CounterPage").then((m) => ({ default: m.CounterPage })));
 const CallPage = lazy(() => import("./pages/CallPage").then((m) => ({ default: m.CallPage })));
 const NewMeetingPage = lazy(() => import("./pages/NewMeetingPage").then((m) => ({ default: m.NewMeetingPage })));
@@ -71,6 +72,9 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/" element={<Suspense fallback={<Loading full />}><Landing /></Suspense>} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/how-it-works" element={<Suspense fallback={<Loading full />}><GuidePage /></Suspense>} />
+          {(["privacy", "terms", "refund", "contact", "delete-account"] as const).map((doc) => (
+            <Route key={doc} path={`/${doc}`} element={<Suspense fallback={<Loading full />}><LegalPage doc={doc} /></Suspense>} />
+          ))}
           <Route path="/contacts" element={<Navigate to="/dial?tab=contacts" replace />} />
           <Route path="/start" element={guard(<StartPage />)} />
           <Route path="/new" element={guard(<NewCallPage />)} />

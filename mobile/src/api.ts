@@ -7,6 +7,9 @@ import type {
   MeetingListItem,
   Paginated,
   AssistantConfig,
+  BusinessInfo,
+  BusinessUsage,
+  BuyablePlan,
   ChatMessage,
   Contact,
   MyPlan,
@@ -106,6 +109,7 @@ export const api = {
   removePhone: () => request<User>("/auth/phone/", "DELETE"),
   changePassword: (old_password: string, new_password: string) =>
     request<void>("/auth/password/change/", "POST", { old_password, new_password }),
+  deleteAccount: (password: string) => request<void>("/auth/delete/", "POST", { password }),
   requestPasswordReset: (email: string) =>
     request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/password/reset/request/", "POST", { email }),
   confirmPasswordReset: (email: string, code: string, new_password: string) =>
@@ -289,4 +293,16 @@ export const recordingApi = {
 export const pushApi = {
   register: (token: string) => request<void>("/push/register/", "POST", { token }),
   unregister: (token: string) => request<void>("/push/register/", "DELETE", { token }),
+};
+
+export const businessApi = {
+  create: (name: string) => request<BusinessInfo>("/business/", "POST", { name }),
+  me: () => request<BusinessInfo>("/business/me/"),
+  setPin: (pin: string) => request<void>("/business/pin/", "PUT", { pin }),
+  pairingCode: (device_name: string, staff_language: string) =>
+    request<{ code: string; expires_at: string }>("/business/devices/pairing-code/", "POST", { device_name, staff_language }),
+  revokeDevice: (id: number) => request<void>(`/business/devices/${id}/`, "DELETE"),
+  usage: () => request<BusinessUsage>("/business/usage/"),
+  plans: () => request<BuyablePlan[]>("/business/plans/"),
+  subscribe: (plan_code: string) => request<{ short_url: string }>("/business/billing/subscribe/", "POST", { plan_code }),
 };

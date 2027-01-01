@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode, type S
 import { Link, NavLink, useLocation } from "react-router-dom";
 
 import { useAuth } from "../auth";
+import { LegalLinks } from "./LegalLinks";
 import {
   ChartIcon,
   CloseIcon,
@@ -313,7 +314,7 @@ export function Layout({ children, wide = false }: { children: ReactNode; wide?:
           {said && <p role="status" className="robot-says"><ConversationIcon width={20} height={20} className="shrink-0 text-brand" />{said}</p>}
           {children}
         </main>
-        <footer className="border-t border-line px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] text-center text-xs leading-relaxed text-muted sm:px-8 lg:pb-5">{FOOTNOTE}</footer>
+        <footer className="border-t border-line px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] text-center text-xs leading-relaxed text-muted sm:px-8 lg:pb-5">{FOOTNOTE}<LegalLinks className="justify-center" /></footer>
       </div>
       <TabBar open={open} onMore={() => setOpen(true)} />
     </div>
