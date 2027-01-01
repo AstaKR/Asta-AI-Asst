@@ -1,6 +1,10 @@
 from django.contrib import admin
 from django.urls import include, path
 
+from accounts.admin_login import ThrottledAdminLoginForm
+
+admin.site.login_form = ThrottledAdminLoginForm
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("accounts.urls")),

@@ -1,5 +1,6 @@
 # Only the app sources and proxy configuration are needed by deploy/*.Dockerfile.
 **
+!constraints.txt
 !backend/
 !backend/**
 !translation_worker/

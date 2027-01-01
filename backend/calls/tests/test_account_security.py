@@ -158,10 +158,24 @@ def test_change_password_keeps_this_device_signed_in():
     weak = mobile.post("/api/auth/password/change/", {"old_password": PASSWORD, "new_password": "123"}, format="json")
     assert weak.status_code == 400 and "new_password" in weak.json()
     ok = mobile.post("/api/auth/password/change/", {"old_password": PASSWORD, "new_password": NEW_PASSWORD}, format="json")
-    assert ok.status_code == 204
+    assert ok.status_code == 200 and ok.json()["token"] != this_token
+    assert mobile.get("/api/auth/me/").status_code in (401, 403)  # the old token (a lost phone) is dead
+    mobile.credentials(HTTP_AUTHORIZATION=f"Token {ok.json()['token']}")
     assert mobile.get("/api/auth/me/").status_code == 200  # this device stays signed in
     assert APIClient().post("/api/auth/login/", {"username": "asha", "password": NEW_PASSWORD}, format="json").status_code == 200
     assert APIClient().post("/api/auth/login/", {"username": "asha", "password": PASSWORD}, format="json").status_code == 400
+
+
+@pytest.mark.django_db
+def test_changing_the_password_on_the_website_signs_the_phone_out():
+    client, body = register()
+    web = APIClient()
+    assert web.login(username="asha", password=PASSWORD)
+    assert web.post("/api/auth/password/change/", {"old_password": PASSWORD, "new_password": NEW_PASSWORD}, format="json").status_code == 204
+    assert web.get("/api/auth/me/").status_code == 200
+    phone = APIClient()
+    phone.credentials(HTTP_AUTHORIZATION=f"Token {body['token']}")
+    assert phone.get("/api/auth/me/").status_code in (401, 403)
 
 
 @pytest.mark.django_db

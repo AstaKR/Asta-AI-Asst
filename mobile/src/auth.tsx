@@ -16,6 +16,8 @@ interface AuthValue {
   refresh: () => Promise<void>;
   /** Deletes the account on the server for good, then forgets it on this phone. Throws when the server refuses. */
   deleteAccount: (password: string) => Promise<void>;
+  /** Changes the password. Every other device is signed out; this phone carries on with the new token. */
+  changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
   /** Applies preference changes in the app at once, then saves them on the server. */
   updatePreferences: (prefs: Partial<Preferences>) => Promise<void>;
   /** Switches to another server (null = the built-in one). Accounts belong to a server, so this signs out. */
@@ -41,6 +43,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthToken(null);
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     setUser(null);
+  }, []);
+
+  const changePassword = useCallback(async (oldPassword: string, newPassword: string) => {
+    const res = await api.changePassword(oldPassword, newPassword);
+    if (!res?.token) return; // an older server keeps the same token
+    setAuthToken(res.token);
+    await SecureStore.setItemAsync(TOKEN_KEY, res.token);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -99,8 +108,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   const value = useMemo(
-    () => ({ user, loading, signIn, signOut, deleteAccount, refresh, updatePreferences, changeServer }),
-    [user, loading, signIn, signOut, deleteAccount, refresh, updatePreferences, changeServer],
+    () => ({ user, loading, signIn, signOut, deleteAccount, changePassword, refresh, updatePreferences, changeServer }),
+    [user, loading, signIn, signOut, deleteAccount, changePassword, refresh, updatePreferences, changeServer],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

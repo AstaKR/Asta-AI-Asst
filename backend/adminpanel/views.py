@@ -51,7 +51,7 @@ class OverviewView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        days = max(1, min(int(request.query_params.get("days", 14)), 90))
+        days = max(1, min(int(raw), 90)) if (raw := request.query_params.get("days", "14")).isdecimal() else 14
         today = timezone.localdate()
         start_day = today - timedelta(days=days - 1)
         since = timezone.make_aware(timezone.datetime.combine(start_day, timezone.datetime.min.time()))

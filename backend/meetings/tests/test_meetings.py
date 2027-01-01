@@ -803,3 +803,64 @@ def test_enhance_speech_returns_tiny_input_unchanged():
 
     pcm = b"\x01\x00" * 100
     assert audio_lib.enhance_speech(pcm) == pcm
+
+
+# ---------- files that lie about their length ----------
+
+
+def lying_flac(seconds: int, claims: int, rate: int = RATE) -> bytes:
+    """Silence that packs very small, with a header saying it is `claims` seconds long."""
+    import struct
+
+    import av
+
+    buf = io.BytesIO()
+    out = av.open(buf, "w", format="flac")
+    stream = out.add_stream("flac", rate=rate, layout="mono")
+    for i in range(seconds):
+        frame = av.AudioFrame.from_ndarray(np.zeros((1, rate), dtype=np.int16), format="s16", layout="mono")
+        frame.sample_rate, frame.pts = rate, i * rate
+        for packet in stream.encode(frame):
+            out.mux(packet)
+    for packet in stream.encode(None):
+        out.mux(packet)
+    out.close()
+    data = bytearray(buf.getvalue())
+    word = struct.unpack(">Q", data[18:26])[0]
+    data[18:26] = struct.pack(">Q", (word >> 36 << 36) | (claims * rate))
+    return bytes(data)
+
+
+def test_decoding_stops_at_the_limit_whatever_the_header_says(tmp_path):
+    path = tmp_path / "x.flac"
+    path.write_bytes(lying_flac(120, 5))
+    assert A.probe(path).duration_seconds == 5  # the lie
+    with pytest.raises(A.InvalidAudio, match="longer than allowed"):
+        A.decode_pcm16(path, max_seconds=30)
+    with pytest.raises(A.InvalidAudio, match="longer than allowed"):
+        A.write_playback_mp3(path, tmp_path / "x.mp3", max_seconds=30)
+    assert len(A.decode_pcm16(path, max_seconds=130)) == 120 * RATE * 2
+
+
+@pytest.mark.django_db
+def test_an_uploaded_lie_fails_and_leaves_no_playback_file(settings):
+    settings.MEETING_MAX_DURATION_SECONDS = 10
+    c = client_for("liar")
+    assert upload(c, lying_flac(120, 5), "small.flac").status_code == 201
+    run_all(client=sarvam_mock([]))
+    meeting = Meeting.objects.get()
+    assert meeting.status == Meeting.Status.FAILED and "longer than allowed" in meeting.error_message
+    assert not meeting.audio_playback and not list(settings.MEDIA_ROOT.rglob("playback.mp3"))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("query", ["date_from=zzz", "date_to=2027-13-45", "status=%00", "q=%00"])
+def test_odd_filters_are_refused_not_an_error(query):
+    assert client_for("odd").get(f"/api/meetings/?{query}").status_code == 400
+
+
+@pytest.mark.django_db
+def test_empty_filters_still_list_everything():
+    c = client_for("plain")
+    upload(c)
+    assert c.get("/api/meetings/?q=%20&status=&date_from=").json()["count"] == 1

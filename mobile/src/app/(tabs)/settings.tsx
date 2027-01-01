@@ -30,6 +30,7 @@ function Choices({title, options, value, change}: {title:string; options:Record<
 }
 
 function PasswordCard() {
+  const { changePassword } = useAuth();
   const [open, setOpen] = useState(false);
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -41,7 +42,7 @@ function PasswordCard() {
     setBusy(true);
     setError("");
     try {
-      await api.changePassword(oldPassword, newPassword);
+      await changePassword(oldPassword, newPassword);
       setOldPassword("");
       setNewPassword("");
       setOpen(false);

@@ -122,6 +122,11 @@ def _set(meeting: Meeting, **fields) -> None:
         setattr(meeting, k, v)
 
 
+def _audio_limit(meeting: Meeting) -> float:
+    """Longest sound this meeting's file may hold. A long live session may pass the upload limit; its length was measured here."""
+    return max(settings.MEETING_MAX_DURATION_SECONDS, meeting.duration_seconds or 0) + 60
+
+
 def prepare_playback(meeting: Meeting) -> None:
     """Creates the seekable MP3 used by the player (skipped if it already exists)."""
     if not meeting.audio or meeting.audio_playback:
@@ -130,7 +135,11 @@ def prepare_playback(meeting: Meeting) -> None:
 
     src = Path(meeting.audio.path)
     dst = src.with_name("playback.mp3")
-    audio_lib.write_playback_mp3(src, dst)
+    try:
+        audio_lib.write_playback_mp3(src, dst, max_seconds=_audio_limit(meeting))
+    except audio_lib.InvalidAudio:
+        dst.unlink(missing_ok=True)
+        raise
     rel = str(Path(meeting.audio.name).with_name("playback.mp3")).replace("\\", "/")
     _set(meeting, audio_playback=rel)
 
@@ -142,7 +151,12 @@ def transcribe_meeting(meeting: Meeting, *, transcriber: Transcriber | None = No
     if transcriber.billed:
         check_budget(stt_seconds=meeting.duration_seconds)
     _set(meeting, status=Meeting.Status.TRANSCRIBING, progress=0, error_message="", transcription_engine=transcriber.name)
-    pcm = audio_lib.decode_pcm16(meeting.audio.path)
+    pcm = audio_lib.decode_pcm16(meeting.audio.path, max_seconds=_audio_limit(meeting))
+    real_seconds = len(pcm) / 2 / audio_lib.STT_RATE
+    if real_seconds > (meeting.duration_seconds or 0) + 5:  # the file said it was shorter than it is
+        _set(meeting, duration_seconds=real_seconds)
+        if transcriber.billed:
+            check_budget(stt_seconds=real_seconds)
     language = None if meeting.spoken_language == "auto" else meeting.spoken_language
 
     def progress(fraction: float) -> None:
