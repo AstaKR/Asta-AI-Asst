@@ -1,7 +1,11 @@
 import { NATIVE_NAMES } from "../../lib/languages";
 
+const DEVANAGARI = new Set(["hi", "mr", "ne", "kok", "sa", "brx", "mai", "doi"]);
+
 export function scriptFont(code?: string): string {
-  return code?.startsWith("ta") ? "wm-tamil" : code?.startsWith("hi") ? "wm-deva" : "font-display italic";
+  const base = code?.split("-")[0];
+  if (!base || base === "en") return "font-display italic";
+  return base === "ta" ? "wm-tamil" : DEVANAGARI.has(base) ? "wm-deva" : "wm-script";
 }
 
 interface Seat {

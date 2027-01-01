@@ -11,7 +11,7 @@ export function LanguagePicker({ value, onChange }: { value: LanguageSelection; 
   return (
     <View>
       <Text style={styles.label}>Your language</Text>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {CODES.map((code) => {
           const active = value.spoken_language === code;
           return (
@@ -21,7 +21,8 @@ export function LanguagePicker({ value, onChange }: { value: LanguageSelection; 
               accessibilityState={{ selected: active }}
               onPress={() => onChange({ ...value, spoken_language: code, listen_language: code })}
               style={{
-                flex: 1,
+                flexGrow: 1,
+                flexBasis: "30%",
                 borderWidth: 1.5,
                 borderColor: active ? colors.brand : colors.line,
                 backgroundColor: active ? colors.brandSoft : colors.surface,

@@ -5,7 +5,7 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
-  --font-sans: "Instrument Sans Variable", "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Nirmala UI", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif;
+  --font-sans: "Instrument Sans Variable", "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Nirmala UI", "Noto Sans Tamil", "Noto Sans Devanagari", "Noto Sans Ol Chiki", "Noto Nastaliq Urdu", sans-serif;
   --font-mono: "DM Mono", "Cascadia Code", ui-monospace, "SF Mono", Consolas, monospace;
 
   --color-ink: #14243d;

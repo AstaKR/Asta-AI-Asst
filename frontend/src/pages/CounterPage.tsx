@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ApiError } from "../api";
+import { scriptFont } from "../components/call/TableArt";
 import { MicIcon, SettingsIcon, SpeakerIcon } from "../components/Icons";
 import type { QuickResult } from "../api";
 import { counterApi, counterToken, type CounterConfig } from "../counterApi";
 import { createIdleTimer } from "../lib/counterIdle";
 import { counterReducer, createSessionGuard, type Line } from "../lib/counterState";
+import { VOICE_LANGUAGES as TILES } from "../lib/languages";
 import { pickRecorderFormat } from "../lib/meetings";
 import { openMic, recordClip, releaseMic, startTurnLoop } from "../lib/mic";
 
 /** The shared counter tablet: pair once, then staff and customers talk through it. Nothing said here is stored. */
 
-const TILES = [
-  { code: "ta", native: "தமிழ்", name: "Tamil" },
-  { code: "hi", native: "हिन्दी", name: "Hindi" },
-  { code: "en", native: "English", name: "English" },
-];
 const TILE_BG: Record<string, string> = { ta: "bg-saffron", hi: "bg-mist", en: "bg-butter" };
 /** Shown to customers: their voice and text leave the tablet to be translated, and nothing is kept here. */
 const AI_NOTICE = "To translate, your voice and text are sent to an AI service. Nothing you say is saved on this tablet.";
@@ -339,14 +336,14 @@ export function CounterPage() {
         <div className="m-auto w-full max-w-3xl space-y-6 p-6 text-center">
           <p className="wm-hand text-[1.4rem] text-neon">வணக்கம் · नमस्ते · Welcome</p>
           <h1 className="page-title text-[clamp(2.2rem,5vw,3.4rem)]">Choose your language</h1>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
             {customerTiles.map((t) => (
               <button
                 key={t.code}
-                className={`rounded-3xl border-[2.5px] border-edge p-8 text-[#1c1712] shadow-[var(--shadow-card)] transition active:translate-x-1 active:translate-y-1 active:shadow-none ${TILE_BG[t.code] ?? "bg-blush"}`}
+                className={`rounded-3xl border-[2.5px] border-edge px-2 py-5 text-[#1c1712] shadow-[var(--shadow-card)] transition active:translate-x-1 active:translate-y-1 active:shadow-none ${TILE_BG[t.code] ?? "bg-blush"}`}
                 onClick={() => dispatch({ type: "pickLanguage", code: t.code })}
               >
-                <span className={`block text-4xl sm:text-6xl font-black ${t.code === "ta" ? "wm-tamil" : t.code === "hi" ? "wm-deva" : "font-display"}`}>{t.native}</span>
+                <span className={`block text-2xl sm:text-4xl font-black ${t.code === "en" ? "font-display" : scriptFont(t.code)}`}>{t.native}</span>
                 <span className="mt-2 block text-lg font-bold opacity-75">{t.name}</span>
               </button>
             ))}

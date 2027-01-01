@@ -4,7 +4,7 @@ from integrations import tinyasr
 
 
 class Command(BaseCommand):
-    help = "Downloads TinyASR (free speech-to-text, about 108 MB) from its official repository and checks every file."
+    help = "Downloads TinyASR (free speech-to-text, about 184 MB) from its official repository and checks every file."
 
     def handle(self, *args, **options):
         try:

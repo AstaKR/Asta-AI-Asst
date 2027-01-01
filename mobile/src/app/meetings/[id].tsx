@@ -6,7 +6,9 @@ import { Alert, FlatList, Modal, Pressable, Text, TextInput, View } from "react-
 import { ApiError, type ExportKind, authHeaders, meetingsApi } from "../../api";
 import { Banner, Button, Card, Muted, colors, styles, Icon } from "../../components/ui";
 import { downloadAndShare } from "../../lib/download";
-import { MEETING_LANGUAGES, activeSegmentIndex, formatClock, isProcessing, meetingLanguageName, searchSegments } from "../../lib/meetings";
+import { LanguageField } from "../../components/LanguageSheet";
+import { VOICE_LANGUAGES } from "../../lib/languages";
+import { activeSegmentIndex, formatClock, isProcessing, meetingLanguageName, searchSegments } from "../../lib/meetings";
 import type { MeetingConfig, MeetingDetail, NotePoint, TranscriptSegment } from "../../types";
 
 const EXPORT_MIME: Record<ExportKind, string> = {
@@ -302,19 +304,6 @@ function NotesTab(props: {
   const { meeting, config } = props;
   const [lang, setLang] = useState<string>(meeting.summary_language);
   const notes = meeting.summary;
-  const langChips = (value: string, onPick: (v: string) => void) => (
-    <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-      {MEETING_LANGUAGES.map((l) => (
-        <Pressable
-          key={l.code}
-          onPress={() => onPick(l.code)}
-          style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: value === l.code ? colors.brand : colors.line, backgroundColor: value === l.code ? colors.brandSoft : colors.surface }}
-        >
-          <Text style={{ fontWeight: "600", color: value === l.code ? colors.brand : colors.ink }}>{l.name}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
   const list = (title: string, items: NotePoint[] | undefined, empty = "None.") => (
     <View style={{ marginTop: 14 }}>
       <Text style={[styles.label, { color: colors.muted, fontSize: 12, textTransform: "uppercase" }]}>{title}</Text>
@@ -337,7 +326,7 @@ function NotesTab(props: {
           <Muted>AI notes are unavailable. Transcripts and exports still work.</Muted>
         ) : (
           <>
-            {langChips(lang, setLang)}
+            <LanguageField label="Notes language" options={VOICE_LANGUAGES} value={lang} onChange={setLang} />
             <Button
               label={props.pending ? "Writing notes…" : notes ? "Regenerate notes" : "Generate notes"}
               onPress={() => props.onSummarize(lang)}
@@ -375,7 +364,7 @@ function NotesTab(props: {
       </Card>
       <Card>
         <Text style={styles.label}>Translate transcript</Text>
-        {langChips(meeting.translation_language, (l) => props.onTranslate(l))}
+        <LanguageField label="Translate into" value={meeting.translation_language} onChange={props.onTranslate} />
         <Muted style={{ marginTop: 8, fontSize: 12 }}>{props.busy === "Translate" ? "Translating…" : "The original text is kept; translation is stored separately."}</Muted>
       </Card>
       <Card>

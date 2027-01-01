@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import { ApiError, meetingsApi } from "../../api";
-import { MEETING_LANGUAGES, formatClock } from "../../lib/meetings";
+import { VOICE_LANGUAGES } from "../../lib/languages";
+import { formatClock } from "../../lib/meetings";
 import type { MeetingActionItem, MeetingConfig, MeetingDetail, NotePoint } from "../../types";
 
 interface Props {
@@ -40,7 +41,7 @@ export function MeetingSummary({ meeting, config, pending, onRequested, onCite, 
         <h2 className="page-title text-[1.35rem]">AI meeting notes</h2>
         <div className="flex-1" />
         <select className="field !w-36 py-1.5" value={language} onChange={(e) => setLanguage(e.target.value as typeof language)} aria-label="Notes language">
-          {MEETING_LANGUAGES.map((l) => (
+          {VOICE_LANGUAGES.map((l) => (
             <option key={l.code} value={l.code}>
               {l.name}
             </option>

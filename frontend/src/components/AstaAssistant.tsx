@@ -3,8 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError, directApi, type ChatTurn } from "../api";
 import { useAssistantVoice } from "./useAssistantVoice";
 import { MicIcon, StopIcon, SpeakerIcon, CopyIcon, ArrowIcon, CloseIcon, GlobeIcon, KeypadIcon, MeetingIcon, PhoneIcon, ConversationIcon, SettingsIcon } from "./Icons";
-import { MEETING_LANGUAGES } from "../lib/meetings";
-import { NATIVE_NAMES } from "../lib/languages";
+import { ASSISTANT_LANGUAGES, NATIVE_NAMES } from "../lib/languages";
 import { robotStep } from "../lib/robot";
 import { sayAloud } from "../lib/robotVoice";
 import type { RobotCall } from "../types";
@@ -39,7 +38,7 @@ export function AstaAssistant({ name, greeting, preferred }: { name: string; gre
   const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [language, setLanguage] = useState(preferred?.split("-")[0] || "en");
+  const [language, setLanguage] = useState(ASSISTANT_LANGUAGES.find((l) => l.code === preferred?.split("-")[0])?.code ?? "en");
   const [messages, setMessages] = useState<ChatTurn[]>([]);
   const [joining, setJoining] = useState(false);
   const [code, setCode] = useState("");
@@ -234,7 +233,7 @@ export function AstaAssistant({ name, greeting, preferred }: { name: string; gre
           {enabled && <>
             <GlobeIcon width={18} height={18}/>
             <select aria-label="Reply language" value={language} disabled={locked} onChange={e => setLanguage(e.target.value)}>
-              {MEETING_LANGUAGES.map(l => <option value={l.code} key={l.code}>{l.native}</option>)}
+              {ASSISTANT_LANGUAGES.map(l => <option value={l.code} key={l.code}>{l.native}</option>)}
             </select>
             <span className="flex-1"/>
             {listening || voice.phase === "opening" ? <>

@@ -26,15 +26,17 @@ class FakeDetector:
     def has_speech(self, pcm):
         return np.count_nonzero(np.frombuffer(pcm, "<f4")) >= 4000
 
-    def detect(self, pcm):
-        return self.language
+    def detect(self, pcm, among):
+        assert "ur" not in among and "as" not in among  # no voice for these in calls
+        return (self.language, 0.9) if self.language else None
 
 
 class FakeRecognizer:
     def __init__(self, name):
         self.name, self.jobs, self.cancelled, self.sentence = name, {}, [], ""
 
-    def start(self):
+    def start(self, language):
+        self.language = language
         self.jobs[len(self.jobs) + 1] = b""
         return len(self.jobs)
 
@@ -47,10 +49,10 @@ class FakeRecognizer:
         return np.count_nonzero(np.frombuffer(self.jobs[job], "<f4")) / 16000
 
     def finish(self, job):
-        return f"{self.name} {self.voiced(job):.1f}"
+        return f"{self.language} {self.voiced(job):.1f}"
 
-    def transcribe(self, pcm):
-        job = self.start()
+    def transcribe(self, pcm, language):
+        job = self.start(language)
         self.push(job, pcm)
         return self.finish(job)
 
@@ -194,14 +196,38 @@ async def test_a_crash_or_a_busy_server_is_an_error_that_can_be_retried(models, 
 @pytest.mark.asyncio
 async def test_only_the_chosen_engine_is_made(models, monkeypatch):
     assert load_config().tinyasr_silence_ms == 700
-    assert type(create_provider(config())) is SarvamProvider
+    assert type(create_provider(config(stt_engine="sarvam"))) is SarvamProvider
     with pytest.raises(ProviderConfigError, match="Unknown speech engine"):
         create_provider(config(stt_engine="whisper"))
     with pytest.raises(ProviderRequestError):
-        await create_provider(config(stt_engine="tinyasr")).open_stt_stream("te-IN")
+        await create_provider(config(stt_engine="tinyasr")).open_stt_stream("ks-IN")
     monkeypatch.setattr(mod.wasm, "ready", lambda folder: False)
-    with pytest.raises(ProviderConfigError, match="not installed"):
-        create_provider(config(stt_engine="tinyasr"))
+    assert type(create_provider(config(stt_engine="tinyasr"))) is SarvamProvider  # not installed
+
+
+@pytest.mark.asyncio
+async def test_sarvam_hears_the_rest_of_the_call_after_a_failure_or_when_too_slow(models, monkeypatch):
+    opened = []
+
+    async def sarvam(self, language):
+        opened.append(language)
+
+    monkeypatch.setattr(SarvamProvider, "open_stt_stream", sarvam)
+    failed = create_provider(config(stt_engine="tinyasr"))
+    stream = await failed.open_stt_stream("te-IN")
+    stream._fail(ProviderUnavailableError("stopped"))
+    await stream.aclose()
+    await failed.open_stt_stream("te-IN")
+    assert opened == ["te-IN"]
+
+    slow = create_provider(config(stt_engine="tinyasr"))
+    monkeypatch.setattr(mod, "SLOW_S", -1)
+    stream = await slow.open_stt_stream("od-IN")
+    await hear(stream, audio(VOICE, 1) + audio(QUIET, 1) + audio(VOICE, 1) + audio(QUIET, 1))
+    with pytest.raises(ProviderUnavailableError, match="too slow"):
+        await finals(stream, 3)
+    await slow.open_stt_stream("od-IN")
+    assert opened == ["te-IN", "od-IN"]
 
 
 @pytest.mark.asyncio
@@ -211,3 +237,9 @@ async def test_engine_choice_comes_from_the_backend(answer, engine):
     cfg = await with_backend_keys(config(worker_secret="s", stt_engine="sarvam"), http=http)
     assert cfg.stt_engine == engine
     assert cfg.sarvam.api_key == (answer["sarvam_api_key"] or "k")
+
+
+def test_odia_has_its_own_code_in_sarvams_realtime_speech():
+    from translation_worker.providers.sarvam import _from_realtime
+
+    assert (_from_realtime("or-IN"), _from_realtime("ta-IN"), _from_realtime(None)) == ("od-IN", "ta-IN", None)

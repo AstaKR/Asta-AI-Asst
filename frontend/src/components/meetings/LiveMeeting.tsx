@@ -245,7 +245,7 @@ function LiveSession({ title, meetingId, maxSeconds, summariesEnabled }: { title
                 </span>
                 <span className="font-mono text-[10px] text-muted">{formatClock(s.start_ms)}</span>
               </div>
-              <p className="mt-0.5 text-[1.02rem] leading-snug">{s.original_text}</p>
+              <p className="mt-0.5 text-[1.02rem] leading-snug" dir="auto">{s.original_text}</p>
             </div>
           ))}
           <div ref={endRef} />

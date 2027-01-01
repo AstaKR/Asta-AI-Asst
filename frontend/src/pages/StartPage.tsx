@@ -7,7 +7,7 @@ import { useAuth } from "../auth";
 import { ArrowIcon, ClockIcon } from "../components/Icons";
 import { AstaAssistant } from "../components/AstaAssistant";
 import { Layout } from "../components/Layout";
-import { languageName } from "../lib/languages";
+import { findLanguage, languageName } from "../lib/languages";
 import type { MeetingListItem, Room } from "../types";
 
 export function StartPage() {
@@ -48,7 +48,7 @@ export function StartPage() {
   }
 
   const first = (user?.preferences.display_name || user?.username || "").split(" ")[0];
-  const greeting = user?.preferences.spoken_language === "ta-IN" ? "வணக்கம்" : user?.preferences.spoken_language === "hi-IN" ? "नमस्ते" : "Hello";
+  const greeting = findLanguage(user?.preferences.spoken_language)?.hello ?? "Hello";
 
   return (
     <Layout wide>

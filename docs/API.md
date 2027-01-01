@@ -12,7 +12,7 @@ Unauthenticated requests get `403`. Throttled requests get `429`.
 | Method | Path | Description |
 |---|---|---|
 | GET | `/health/` | Returns `status`, `database`, `cache`, `livekit_configured`, `translation_enabled` and `video_calls`. HTTP 503 when the database or cache probe fails. |
-| GET | `/languages/` | Supported languages (`ta-IN`, `hi-IN`, `en-IN`), voices, `translation_enabled` |
+| GET | `/languages/` | Languages for calls: the 11 with a voice (`ta-IN`, `hi-IN`, …), voices, `translation_enabled` |
 | GET | `/auth/csrf/` | Sets the `csrftoken` cookie |
 | POST | `/auth/register/` | `{username, password, email, display_name?, want_token?}` → user; logs in and mails a confirmation code to `email`. Throttle: `auth` 20/hour. Django password validators apply. With `want_token: true` (mobile app) the reply also has `token`, used as `Authorization: Token <token>` |
 | POST | `/auth/login/` | `{username, password, want_token?}` → user (plus `token` when asked). Throttle: `auth` |

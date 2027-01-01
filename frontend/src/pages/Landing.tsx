@@ -9,7 +9,7 @@ import { Stamp } from "../components/warm/Stamp";
 import { WarmShell } from "../components/warm/WarmShell";
 
 const steps = [
-  { icon: MicIcon, title: "You speak naturally", body: "Talk in Tamil, Hindi or English, the way you normally would.", tint: "bg-butter", tilt: -1.6 },
+  { icon: MicIcon, title: "You speak naturally", body: "Talk in Tamil, Hindi, English or 8 more languages, the way you normally would.", tint: "bg-butter", tilt: -1.6 },
   { icon: GlobeIcon, title: "Pause for translation", body: "Asta Talk translates each sentence after you pause.", tint: "bg-blush", tilt: 1.2 },
   { icon: SpeakerIcon, title: "They hear their language", body: "A natural voice speaks the translation to the other person, with optional subtitles.", tint: "bg-mist", tilt: -0.8 },
 ];

@@ -13,7 +13,6 @@ from pydantic import BaseModel, ValidationError
 from integrations import secrets
 from meetings.claude_errors import anthropic_errors
 from meetings.errors import ProviderNotConfigured, ProviderRequestError
-from meetings.languages import MEETING_LANGUAGES
 
 from . import agent
 
@@ -126,7 +125,7 @@ class AssistantClient:
     def chat(self, messages: list[dict], language: str) -> tuple[str, Usage]:
         """messages: [{"role": "user"|"assistant", "content": str}], ending with the user's turn."""
         response, text, usage = self._create(
-            system=CHAT_SYSTEM.replace("{language}", MEETING_LANGUAGES[language]),
+            system=CHAT_SYSTEM.replace("{language}", agent.LANGUAGES[language]),
             messages=messages,
             max_tokens=settings.ASSISTANT_MAX_TOKENS,
         )
@@ -139,7 +138,7 @@ class AssistantClient:
     def command(self, messages: list[dict], language: str) -> tuple[dict, Usage]:
         """What the last message asks the app to do, as the fields of agent.SCHEMA."""
         response, text, usage = self._create(
-            system=agent.SYSTEM.replace("{language}", MEETING_LANGUAGES[language]),
+            system=agent.SYSTEM.replace("{language}", agent.LANGUAGES[language]),
             messages=messages,
             max_tokens=settings.ASSISTANT_MAX_TOKENS,
             output_format={"type": "json_schema", "schema": agent.SCHEMA},
@@ -157,7 +156,7 @@ class AssistantClient:
     def read_image(self, data: bytes, media_type: str, language: str) -> tuple[PhotoTranslation, Usage]:
         image = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": base64.standard_b64encode(data).decode()}}
         response, text, usage = self._create(
-            system=IMAGE_SYSTEM.replace("{language}", MEETING_LANGUAGES[language]),
+            system=IMAGE_SYSTEM.replace("{language}", agent.LANGUAGES[language]),
             messages=[{"role": "user", "content": [image, {"type": "text", "text": "Read and translate the text in this image."}]}],
             max_tokens=settings.ASSISTANT_MAX_TOKENS * 2,
             output_format={"type": "json_schema", "schema": IMAGE_JSON_SCHEMA},

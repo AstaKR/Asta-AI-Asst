@@ -79,7 +79,7 @@ export function MeetingPrintPage() {
                 {s.speaker && <b>{s.speaker}: </b>}
                 {s.original_text}
               </td>
-              {hasTranslation && <td className="py-1.5 text-muted">{s.translated_text}</td>}
+              {hasTranslation && <td className="py-1.5 text-muted" dir="auto">{s.translated_text}</td>}
             </tr>
           ))}
         </tbody>

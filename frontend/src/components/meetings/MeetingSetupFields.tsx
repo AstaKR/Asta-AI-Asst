@@ -1,3 +1,4 @@
+import { VOICE_LANGUAGES } from "../../lib/languages";
 import { MEETING_LANGUAGES } from "../../lib/meetings";
 
 export interface MeetingSetup {
@@ -33,6 +34,8 @@ export function MeetingSetupFields({
   showTranslation?: boolean;
   consentText: string;
 }) {
+  // Without a translation choice this is a live meeting, which uses the languages for calls.
+  const spoken = showTranslation ? MEETING_LANGUAGES : VOICE_LANGUAGES;
   return (
     <div className="space-y-4">
       <label className="block">
@@ -50,7 +53,7 @@ export function MeetingSetupFields({
           <span className="label">Spoken language</span>
           <select className="field" value={value.spoken_language} onChange={(e) => onChange({ ...value, spoken_language: e.target.value })}>
             {allowAuto && <option value="auto">Detect automatically (mixed speech)</option>}
-            {MEETING_LANGUAGES.map((l) => (
+            {spoken.map((l) => (
               <option key={l.code} value={l.code}>
                 {l.name} · {l.native}
               </option>

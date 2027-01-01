@@ -105,7 +105,7 @@ def load_config() -> WorkerConfig:
             default_speaker=os.environ.get("SARVAM_DEFAULT_SPEAKER", "shubh"),
             timeout=_float("PROVIDER_TIMEOUT_SECONDS", 10),
         ),
-        stt_engine=os.environ.get("CALL_STT_ENGINE", "").strip() or "sarvam",
+        stt_engine=os.environ.get("CALL_STT_ENGINE", "").strip() or "tinyasr",
         tinyasr_silence_ms=max(300, _int("TINYASR_SILENCE_MS", 700)),
         tinyasr_dir=os.environ.get("TINYASR_DIR", "").strip() or str(Path(__file__).resolve().parent.parent / "tools" / "tinyasr"),
     )
@@ -117,6 +117,14 @@ PHONE_ANNOUNCEMENTS = {
     "hi-IN": "नमस्ते। यह कॉल एआई अनुवाद की मदद से हो रही है। कृपया बोलने के बाद थोड़ा रुकें।",
     "ta-IN": "வணக்கம். இந்த அழைப்பு செயற்கை நுண்ணறிவு மொழிபெயர்ப்பு உதவியுடன் நடைபெறுகிறது. பேசிய பிறகு சற்று நிறுத்துங்கள்.",
     "en-IN": "Hello. This call uses AI translation. Please pause briefly after you speak.",
+    "te-IN": "నమస్కారం. ఈ కాల్ ఏఐ అనువాదం సహాయంతో జరుగుతోంది. మాట్లాడిన తర్వాత కొంచెం ఆగండి.",
+    "ml-IN": "നമസ്കാരം. ഈ കോൾ എഐ വിവർത്തനത്തിന്റെ സഹായത്തോടെയാണ് നടക്കുന്നത്. സംസാരിച്ച ശേഷം അല്പം നിർത്തുക.",
+    "kn-IN": "ನಮಸ್ಕಾರ. ಈ ಕರೆ ಎಐ ಅನುವಾದದ ಸಹಾಯದಿಂದ ನಡೆಯುತ್ತಿದೆ. ಮಾತನಾಡಿದ ನಂತರ ಸ್ವಲ್ಪ ನಿಲ್ಲಿಸಿ.",
+    "bn-IN": "নমস্কার। এই কল এআই অনুবাদের সাহায্যে হচ্ছে। কথা বলার পর একটু থামুন।",
+    "mr-IN": "नमस्कार. हा कॉल एआय भाषांतराच्या मदतीने होत आहे. बोलल्यानंतर कृपया थोडे थांबा.",
+    "gu-IN": "નમસ્તે. આ કૉલ એઆઈ અનુવાદની મદદથી થઈ રહ્યો છે. બોલ્યા પછી કૃપા કરીને થોડું થોભો.",
+    "pa-IN": "ਸਤ ਸ੍ਰੀ ਅਕਾਲ। ਇਹ ਕਾਲ ਏਆਈ ਅਨੁਵਾਦ ਦੀ ਮਦਦ ਨਾਲ ਹੋ ਰਹੀ ਹੈ। ਬੋਲਣ ਤੋਂ ਬਾਅਦ ਕਿਰਪਾ ਕਰਕੇ ਥੋੜ੍ਹਾ ਰੁਕੋ।",
+    "od-IN": "ନମସ୍କାର। ଏହି କଲ୍ ଏଆଇ ଅନୁବାଦ ସାହାଯ୍ୟରେ ହେଉଛି। କହିବା ପରେ ଦୟାକରି ଟିକିଏ ରୁହନ୍ତୁ।",
 }
 
 

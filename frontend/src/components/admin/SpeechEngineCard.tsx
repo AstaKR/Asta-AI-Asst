@@ -7,18 +7,18 @@ const ENGINES: Record<string, { title: string; cost: string; about: string; miss
   sarvam: {
     title: "Sarvam",
     cost: "Paid, about ₹30 per hour of speech",
-    about: "Runs in Sarvam's cloud. English words inside Tamil or Hindi are written in English letters.",
+    about: "Runs in Sarvam's cloud. English and 22 Indian languages. English words inside Tamil or Hindi are written in English letters.",
     missing: "Add the Sarvam key below first.",
   },
   tinyasr: {
     title: "TinyASR",
     cost: "Free",
-    about: "Runs on this server, so the recording is not sent to Sarvam. Tamil, Hindi and English.",
-    missing: "Not installed on this server yet: run manage.py fetch_tinyasr.",
+    about: "Runs on this server for English and 12 Indian languages. Sarvam (paid) steps in when TinyASR does not know the language, is busy or fails; the recording is then sent to Sarvam.",
+    missing: "Not installed on this server yet: run manage.py fetch_tinyasr. Until then Sarvam does the work.",
   },
 };
 
-/** Admin: pick the one engine that turns speech into text. */
+/** Admin: pick the engine that turns speech into text. */
 export function SpeechEngineCard({ onError, onSaved }: { onError: (m: string) => void; onSaved: () => void }) {
   const [data, setData] = useState<SpeechEngine | null>(null);
   const [saving, setSaving] = useState("");
@@ -44,7 +44,7 @@ export function SpeechEngineCard({ onError, onSaved }: { onError: (m: string) =>
   return (
     <section className="card mb-6 p-5">
       <h2 className="font-semibold text-ink">Speech to text</h2>
-      <p className="mt-1 text-sm text-muted">Only the chosen one runs. Translation and voice always use Sarvam, and meetings keep their own engine.</p>
+      <p className="mt-1 text-sm text-muted">Choose what is tried first. Translation and voice always use Sarvam, and meetings keep their own engine.</p>
       {choices("Translate, Face to face, dictation and shop counters", data.engine, false)}
       {data.calls && choices("Calls", data.calls, true, "Applies from the next call. With TinyASR, subtitles appear when a sentence is finished, not while someone is speaking.")}
     </section>

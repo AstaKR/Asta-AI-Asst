@@ -29,6 +29,7 @@ from .errors import (
 
 log = logging.getLogger(__name__)
 BASE_URL = "https://api.sarvam.ai"
+WIDE_TRANSLATE_MODEL = "sarvam-translate:v1"  # all 23 languages; MEETING_TRANSLATE_MODEL knows the 11 with a voice
 
 
 def _error(status: int, body: str) -> ProviderError:
@@ -99,18 +100,26 @@ class SarvamClient:
         return (body.get("transcript") or "").strip(), body.get("language_code")
 
     def translate(self, text: str, source: str, target: str) -> str:
+        """source: BCP-47, or "auto"."""
         if not text.strip() or source == target:
             return text
+        everyday = {"auto", *settings.SUPPORTED_LANGUAGES}
+        if source == "auto" and target not in everyday:
+            # Only the everyday model finds the language by itself, so go through English.
+            text, source = self.translate(text, "auto", "en-IN"), "en-IN"
+        if source in everyday and target in everyday:
+            # Everyday speech, not formal written text.
+            how = {"model": settings.MEETING_TRANSLATE_MODEL, "mode": settings.TRANSLATE_MODE}
+        else:
+            how = {"model": WIDE_TRANSLATE_MODEL, "mode": "formal"}  # the only mode it has
         body = self._post(
             "/translate",
             json={
                 "input": text[:1000],
                 "source_language_code": source,
                 "target_language_code": target,
-                "model": settings.MEETING_TRANSLATE_MODEL,
-                # Everyday speech, not formal written text; keep digits as digits.
-                "mode": settings.TRANSLATE_MODE,
-                "numerals_format": "international",
+                "numerals_format": "international",  # keep digits as digits
+                **how,
             },
         )
         return (body.get("translated_text") or "").strip()

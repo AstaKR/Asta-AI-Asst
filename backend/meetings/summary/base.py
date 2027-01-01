@@ -3,11 +3,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from ..languages import MEETING_LANGUAGES
 from .schema import MeetingNotes
 
-LANGUAGE_NAMES = {"ta": "Tamil", "en": "English", "hi": "Hindi"}
+LANGUAGE_NAMES = MEETING_LANGUAGES
 
-SYSTEM_PROMPT = """You write meeting notes from a transcript. The transcript may mix Tamil, Hindi and English.
+SYSTEM_PROMPT = """You write meeting notes from a transcript. The transcript may mix Indian languages and English.
 
 Rules:
 - Use only what the transcript says. Do not add facts, names, numbers, dates or commitments.

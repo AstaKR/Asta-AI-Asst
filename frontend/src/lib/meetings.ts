@@ -1,15 +1,12 @@
 import type { MeetingConfig, MeetingStatus, TranscriptSegment } from "../types";
+import { LANGUAGES, languageName } from "./languages";
 
-export const MEETING_LANGUAGES = [
-  { code: "ta", name: "Tamil", native: "தமிழ்" },
-  { code: "en", name: "English", native: "English" },
-  { code: "hi", name: "Hindi", native: "हिन्दी" },
-] as const;
+export const MEETING_LANGUAGES = LANGUAGES;
 
 export function meetingLanguageName(code: string | undefined): string {
   if (!code) return "—";
   if (code === "auto") return "Auto-detect";
-  return MEETING_LANGUAGES.find((l) => l.code === code)?.name ?? code;
+  return languageName(code);
 }
 
 export function formatClock(ms: number): string {

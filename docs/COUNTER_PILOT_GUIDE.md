@@ -66,7 +66,7 @@ Mark each line pass or fail and write down anything odd.
 | 9 | Open ⚙ and enter a wrong PIN, then the right one | Wrong PIN refused; right PIN opens settings |
 | 10 | Switch Chrome to another app and back | Previous conversation is gone |
 | 11 | Turn the tablet's Wi-Fi off, speak, turn it on | A plain "No connection" message, then it works again |
-| 12 | Say a sentence in a fourth language | A plain "Please speak or type Tamil, Hindi or English" message |
+| 12 | Say a sentence in a language that was not chosen | A plain message that it could not be understood |
 | 13 | On the owner's phone open Business | The tablet shows a green online dot; minutes used goes up |
 
 Also try: a noisy room for hands-free (fans, traffic), gloved or wet fingers on the hold buttons, and two staff passing the tablet back and forth.
@@ -89,7 +89,7 @@ Use the real numbers, not guesses.
 
 ## Known limits to tell the business
 
-- Only Tamil, Hindi and English for now.
+- 11 languages: Tamil, Hindi, English, Telugu, Malayalam, Kannada, Bengali, Marathi, Gujarati, Punjabi and Odia.
 - Needs internet at the counter all the time.
 - Speech minutes count toward the monthly allowance; typed text and voice playback do not.
 - Nothing said at the counter is saved here; only the number of minutes is.

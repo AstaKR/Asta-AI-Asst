@@ -7,7 +7,7 @@ import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { ApiError, assistantApi, quickApi } from "../api";
 import { Banner, Button, Card, Muted, Screen, colors, styles } from "../components/ui";
 import { useQuickTranslate } from "../hooks/useQuickTranslate";
-import { MEETING_LANGUAGES } from "../lib/meetings";
+import { ASSISTANT_LANGUAGES } from "../lib/languages";
 import type { PhotoTranslation } from "../types";
 
 // Text stays readable at this size, and smaller images cost fewer AI tokens.
@@ -70,7 +70,7 @@ export default function PhotoTranslateScreen() {
         <Card>
           <Text style={styles.label}>Translate into</Text>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            {MEETING_LANGUAGES.map((l) => (
+            {ASSISTANT_LANGUAGES.map((l) => (
               <Pressable
                 key={l.code}
                 onPress={() => setLanguage(l.code)}

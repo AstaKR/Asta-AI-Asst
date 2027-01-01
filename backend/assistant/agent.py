@@ -17,6 +17,7 @@ from telephony import numbers
 
 SCREENS = ["home", "dial", "contacts", "translate", "face", "photo", "meetings", "new_meeting", "settings", "forwarding", "how_it_works"]
 CALL_LANGUAGES = ["ta-IN", "hi-IN", "en-IN"]
+LANGUAGES = {"ta": "Tamil", "hi": "Hindi", "en": "English"}  # the assistant understands and answers in these
 
 SYSTEM = """You are the robot helper inside the Asta Talk mobile app, used in India for calls and conversations with live
 translation between Tamil, Hindi and English. Requests are usually speech recognition output, so expect small mistakes.

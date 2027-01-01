@@ -6,7 +6,8 @@ import { scriptFont } from "../components/call/TableArt";
 import { CheckIcon, CopyIcon, ArrowIcon, ClockIcon, MicIcon, PauseIcon, PlayIcon, SpeakerIcon, StopIcon, SwapIcon, TrashIcon } from "../components/Icons";
 import { ErrorBanner, Layout } from "../components/Layout";
 import type { RobotRequest } from "../lib/robot";
-import { MEETING_LANGUAGES, pickRecorderFormat } from "../lib/meetings";
+import { TEXT_LANGUAGES, VOICE_LANGUAGES, findLanguage, hasVoice, type Language } from "../lib/languages";
+import { pickRecorderFormat } from "../lib/meetings";
 
 import { Companion } from "../components/Companion";
 import { TranslationWave } from "../components/TranslationWave";
@@ -23,15 +24,18 @@ const MAX_RECORD_SECONDS = 30; // QUICK_MAX_SPEECH_SECONDS on the server
 type Busy = "" | "opening" | "translate" | "listen" | "speech";
 type Playback = "idle" | "playing" | "paused";
 
+const option = (l: Language) => (
+  <option key={l.code} value={l.code}>
+    {l.code === "en" ? l.name : `${l.name} · ${l.native}`}
+  </option>
+);
+
 function LanguageSelect({ id, value, onChange, allowDetect }: { id: string; value: string; onChange: (v: string) => void; allowDetect?: boolean }) {
   return (
     <select id={id} className="phrase-select" value={value} onChange={(e) => onChange(e.target.value)}>
       {allowDetect && <option value="auto">Auto (voice)</option>}
-      {MEETING_LANGUAGES.map((l) => (
-        <option key={l.code} value={l.code}>
-          {l.code === "en" ? l.name : `${l.name} · ${l.native}`}
-        </option>
-      ))}
+      {VOICE_LANGUAGES.map(option)}
+      <optgroup label="Text only, no voice">{TEXT_LANGUAGES.map(option)}</optgroup>
     </select>
   );
 }
@@ -67,7 +71,7 @@ function EngineNote({ caps }: { caps: AICapabilities | null }) {
   );
 }
 
-/** Text and voice translation between Tamil, Hindi and English, with spoken output. */
+/** Text and voice translation between the languages of India, with spoken output where there is a voice. */
 export function TranslatePage() {
   const [recent, setRecent] = useState<QuickResult[]>([]);
   const [focused, setFocused] = useState(false);
@@ -353,13 +357,15 @@ export function TranslatePage() {
           <div className="phrase-response">
             <div role="status" aria-live="polite">
               {answer && result ? (
-                <p className={result.target_language === "en" ? "" : scriptFont(result.target_language)} lang={result.target_language}>{answer}</p>
+                <p className={result.target_language === "en" ? "" : scriptFont(result.target_language)} lang={result.target_language} dir="auto">{answer}</p>
               ) : (
                 <h2>{status || (source === "auto" ? "Speak to detect your language" : "What would you like to say?")}</h2>
               )}
             </div>
             {answer && <div className="phrase-play">
-              {playback === "playing" ? (
+              {!hasVoice(result?.target_language) ? (
+                <span className="px-3 text-sm text-muted">Text only: no voice for {findLanguage(result?.target_language)?.name} yet</span>
+              ) : playback === "playing" ? (
                 <button onClick={pause}><PauseIcon /> Pause</button>
               ) : playback === "paused" ? (
                 <button onClick={resume}><PlayIcon /> Resume</button>
@@ -374,7 +380,7 @@ export function TranslatePage() {
           </div>
         </section>
         <section className="phrase-editor" aria-label="Original">
-          <textarea ref={editor} rows={2} className={source === "ta" || source === "hi" ? scriptFont(source) : ""} value={text}
+          <textarea ref={editor} rows={2} dir="auto" className={source === "auto" || source === "en" ? "" : scriptFont(source)} value={text}
             readOnly={locked} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
             onChange={e => { invalidate(); setText(e.target.value); }}
             onKeyDown={e => {
@@ -412,8 +418,8 @@ export function TranslatePage() {
                 invalidate(); setText(r.original); setSource(r.source_language);
                 setTarget(r.target_language); setResult(r);
               }}>
-                <span lang={r.source_language}>{r.original}</span>
-                <strong lang={r.target_language}>{r.translation}</strong>
+                <span lang={r.source_language} dir="auto">{r.original}</span>
+                <strong lang={r.target_language} dir="auto">{r.translation}</strong>
               </button>
             ))}
           </section>
