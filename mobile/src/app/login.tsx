@@ -6,6 +6,7 @@ import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, Vie
 import { ApiError, api } from "../api";
 import { useAuth } from "../auth";
 import { getApiUrl } from "../config";
+import { LegalLinks } from "../components/LegalLinks";
 import { AstaBot } from "../components/AstaBot";
 import { Banner, Button, Field, colors, fonts, Muted, Screen, Title } from "../components/ui";
 
@@ -172,6 +173,7 @@ export default function Login() {
                   <Text style={link}>Forgot password?</Text>
                 </Pressable>}
               </View>
+              {!isLogin ? <Muted style={{ marginBottom: 10, fontSize: 13 }}>By creating an account you agree to the Terms and Privacy policy.</Muted> : null}
               <Button
                 label={isLogin ? "Sign in" : "Create account"}
                 onPress={submit}
@@ -180,6 +182,7 @@ export default function Login() {
               />
             </View>
           )}
+          <View style={{ marginTop: 10 }}><LegalLinks /></View>
           <Pressable
             onPress={() => router.push("/server")}
             style={{ marginTop: 10, minHeight: 48, alignItems: "center", justifyContent: "center" }}

@@ -11,6 +11,7 @@ export interface Preferences {
 }
 
 export interface User {
+  is_staff?: boolean;
   id: number;
   username: string;
   phone_number: string | null;
@@ -345,4 +346,42 @@ export interface Contact {
   call_count: number;
   last_called_at: string | null;
   created_at: string;
+}
+
+export interface BusinessDevice {
+  id: number;
+  name: string;
+  staff_language: string;
+  paired_at: string;
+  last_seen_at: string | null;
+}
+
+export interface BusinessInfo {
+  id: number;
+  name: string;
+  logo_url: string;
+  status: "trial" | "active" | "grace" | "locked";
+  role: "owner" | "staff";
+  trial_ends_at: string;
+  period_end: string | null;
+  grace_until: string | null;
+  plan: { code: string; name: string; price_inr_month: number; counter_monthly_minutes: number; counter_devices: number } | null;
+  minutes_used: number;
+  minutes_cap: number;
+  devices: BusinessDevice[];
+}
+
+export interface BusinessUsage {
+  days: { date: string; minutes: number; conversations: number }[];
+  languages: { pair: string; count: number }[];
+  hours: { hour: number; count: number }[];
+  devices: { id: number; name: string; last_seen_at: string | null; online: boolean }[];
+}
+
+export interface BuyablePlan {
+  code: string;
+  name: string;
+  price_inr_month: number;
+  counter_monthly_minutes: number;
+  counter_devices: number;
 }

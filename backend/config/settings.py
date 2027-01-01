@@ -304,11 +304,15 @@ MEETING_STT_MODE = env("MEETING_STT_MODE", "codemix")  # codemix handles Tamil/H
 MEETING_TRANSLATE_MODEL = env("MEETING_TRANSLATE_MODEL", "mayura:v1")
 TRANSLATE_MODE = env("SARVAM_TRANSLATE_MODE", "modern-colloquial")  # formal | modern-colloquial | classic-colloquial | code-mixed
 SARVAM_API_KEY = env("SARVAM_API_KEY", "").strip()
-# Which engine each AI job uses (only sarvam for now). Meetings keep MEETING_STT_ENGINE.
+# Which engine each AI job uses. Speech-to-text also has tinyasr (free, on this server); an administrator can switch
+# it on the API keys page, which wins over STT_ENGINE. Calls have their own
+# choice there, which wins over CALL_STT_ENGINE. Meetings keep MEETING_STT_ENGINE.
 AI_ENGINE = env("AI_ENGINE", "sarvam")
 TRANSLATE_ENGINE = env("TRANSLATE_ENGINE", AI_ENGINE)
 STT_ENGINE = env("STT_ENGINE", AI_ENGINE)
+CALL_STT_ENGINE = env("CALL_STT_ENGINE", "sarvam")
 TTS_ENGINE = env("TTS_ENGINE", AI_ENGINE)
+TINYASR_DIR = env("TINYASR_DIR", str(BASE_DIR.parent / "tools" / "tinyasr"))  # filled by manage.py fetch_tinyasr
 SARVAM_MIN_REQUEST_INTERVAL = float(env("SARVAM_MIN_REQUEST_INTERVAL", "1.05"))
 PROVIDER_TIMEOUT_SECONDS = float(env("PROVIDER_TIMEOUT_SECONDS", "30"))
 # Meeting notes, live notes and recall: gemini (GEMINI_API_KEY) | anthropic (ANTHROPIC_API_KEY) | none.

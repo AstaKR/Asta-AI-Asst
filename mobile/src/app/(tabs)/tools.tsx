@@ -22,6 +22,10 @@ export default function ToolsScreen() {
         <ListItem icon="keypad" title="Dial" subtitle="Find a contact or dial a number" onPress={() => router.push("/dial")} />
         <ListItem icon="return-down-forward" tone="accent" title="Translate my phone calls" subtitle="Forward calls from your mobile number" onPress={() => router.push("/forwarding")} last />
       </Card>
+      <SectionHeader>For your shop</SectionHeader>
+      <Card style={{ paddingVertical: 4 }}>
+        <ListItem icon="storefront-outline" title="Shop counter" subtitle="Tablets, staff PIN and minutes used" onPress={() => router.push("/business")} last />
+      </Card>
       <Muted style={{ fontSize: 12, textAlign: "center", marginTop: 4 }}>Tamil · Hindi · English. AI translations can contain mistakes.</Muted>
     </ScrollView>
   );

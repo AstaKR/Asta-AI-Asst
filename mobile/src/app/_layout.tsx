@@ -57,6 +57,7 @@ export default function RootLayout() {
         <Stack.Screen name="face" options={{ headerShown: false }} />
         <Stack.Screen name="photo" options={{ title: "Photo translate" }} />
         <Stack.Screen name="dial" options={{ title: "Dial" }} />
+        <Stack.Screen name="business" options={{ title: "Shop counter" }} />
         <Stack.Screen name="how-it-works" options={{ title: "How it works" }} />
         <Stack.Screen name="meetings/new" options={{ title: "New meeting" }} />
         <Stack.Screen name="meetings/[id]" options={{ title: "Meeting" }} />

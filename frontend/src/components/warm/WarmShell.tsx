@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { useAuth } from "../../auth";
+import { LegalLinks } from "../LegalLinks";
 
 const FOOTNOTE =
   "AI translations and notes can contain mistakes. Calls are recorded only when every participant chooses “Record call”; recordings, meetings and transcripts are stored privately until you delete them.";
@@ -68,7 +69,7 @@ export function WarmShell({ children, nav = true }: { children: ReactNode; nav?:
 
       <footer className="border-t-[2.5px] border-chai bg-paper-2">
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-[0.9rem] text-muted sm:px-6 md:flex-row md:items-start md:justify-between">
-          <p className="max-w-2xl leading-relaxed">{FOOTNOTE}</p>
+          <div className="max-w-2xl"><p className="leading-relaxed">{FOOTNOTE}</p><LegalLinks className="mt-2 text-chai" /></div>
           <p className="wm-hand shrink-0 text-[1.1rem] text-chai">Tamil, Hindi and English, spoken live.</p>
         </div>
       </footer>

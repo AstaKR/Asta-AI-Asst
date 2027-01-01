@@ -132,6 +132,11 @@ export function LoginPage() {
               </button>
             )}
           </div>
+          {mode === "register" && (
+            <p className="text-sm text-muted">
+              By creating an account you agree to the <Link className="font-semibold underline" to="/terms">Terms</Link> and <Link className="font-semibold underline" to="/privacy">Privacy policy</Link>.
+            </p>
+          )}
           <button className="access-submit" disabled={busy}>
             {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
           </button>

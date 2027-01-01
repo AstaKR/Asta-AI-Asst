@@ -3,7 +3,7 @@ from dataclasses import asdict
 
 from django.db import transaction
 from rest_framework import serializers
-from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from calls.views import WorkerSecretPermission
 
 from . import engines, secrets
-from .models import ProviderSecret, SecretAuditLog
+from .models import EngineChoice, ProviderSecret, SecretAuditLog, SiteContact
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +40,33 @@ def _payload():
             for a in SecretAuditLog.objects.select_related("user")[:20]
         ],
     }
+
+
+class SiteContactSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SiteContact
+        fields = ["business_name", "email", "phone", "address"]
+
+
+class SiteContactView(APIView):
+    """Public: the contact details shown on the policy pages."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(SiteContactSerializer(SiteContact.objects.first() or SiteContact()).data)
+
+
+class AdminSiteContactView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def put(self, request):
+        s = SiteContactSerializer(SiteContact.objects.first(), data=request.data, partial=True)
+        s.is_valid(raise_exception=True)
+        with transaction.atomic():
+            s.save(updated_by=request.user)
+            _audit(request, "site_contact", SecretAuditLog.Action.SET)
+        return Response(s.data)
 
 
 class AdminKeysView(APIView):
@@ -157,19 +184,55 @@ def test_key(name: str, value: str) -> tuple[bool, str]:
         return False, str(exc)
 
 
+class EngineSerializer(serializers.Serializer):
+    engine = serializers.ChoiceField(choices=engines.ENGINES["stt"])
+    calls = serializers.BooleanField(default=False)
+
+
+class AdminSpeechEngineView(APIView):
+    """Admins choose what turns speech into text: once for Translate, Face to face, dictation and shop counters, once for calls."""
+
+    permission_classes = [IsAdminUser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "admin_keys"
+
+    @staticmethod
+    def _payload():
+        return {
+            "engine": engines.engine_for("stt"),
+            "calls": engines.engine_for("call_stt"),
+            "options": [{"name": n, "ready": engines.is_ready(n)} for n in engines.ENGINES["stt"]],
+        }
+
+    def get(self, request):
+        return Response(self._payload())
+
+    def put(self, request):
+        s = EngineSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        name, calls = s.validated_data["engine"], s.validated_data["calls"]
+        if not engines.is_ready(name):
+            hint = "Its files are not on this server yet (manage.py fetch_tinyasr)." if name == "tinyasr" else "Add the Sarvam key first."
+            return Response({"detail": f"That engine is not ready. {hint}"}, status=400)
+        with transaction.atomic():
+            EngineChoice.objects.update_or_create(kind="call_stt" if calls else "stt", defaults={"engine": name, "updated_by": request.user})
+            _audit(request, "calls_speech_to_text" if calls else "speech_to_text", SecretAuditLog.Action.SET, detail=name)
+        return Response(self._payload())
+
+
 class InternalProviderKeysView(APIView):
-    """The translation worker fetches the current Sarvam key when a call starts (shared-secret auth)."""
+    """The translation worker fetches the current Sarvam key and speech engine when a call starts (shared-secret auth)."""
 
     authentication_classes = []
     permission_classes = [WorkerSecretPermission]
     throttle_classes = []
 
     def get(self, request):
-        return Response({"sarvam_api_key": secrets.get("sarvam_api_key")})
+        return Response({"sarvam_api_key": secrets.get("sarvam_api_key"), "stt_engine": engines.engine_for("call_stt")})
 
 
 class AICapabilitiesView(APIView):
-    """Which engine (Sarvam) each AI job uses and whether it is ready. Signed-in users only."""
+    """Which engine each AI job uses and whether it is ready. Signed-in users only."""
 
     def get(self, request):
         return Response(engines.capabilities())

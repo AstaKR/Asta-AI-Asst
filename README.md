@@ -22,8 +22,8 @@ What differs: [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md).
 
 | Area | State |
 |---|---|
-| Backend API | 390 tests pass |
-| Translation worker | 86 tests pass (mocked provider) |
+| Backend API | 406 tests pass |
+| Translation worker | 97 tests pass (mocked provider) |
 | Web app | 87 tests pass; type check and build clean |
 | Android app | Type check and lint clean; no automated tests |
 | Calls, routing and per-listener audio on a real LiveKit server | Verified in October ([docs/TEST_REPORT.md](docs/TEST_REPORT.md)) |
@@ -198,6 +198,7 @@ All settings are environment variables — see [.env.example](.env.example) for 
 - [docs/PROJECT_ANALYSIS.md](docs/PROJECT_ANALYSIS.md) — **start here**: what exists, what is live, risks, next steps
 - [docs/LAUNCH_AUDIT.md](docs/LAUNCH_AUDIT.md) — what must pass before a public launch
 - [docs/PAYMENTS.md](docs/PAYMENTS.md) — plan payments with Razorpay: setup, rules, limits
+- [docs/SPEECH_ENGINES.md](docs/SPEECH_ENGINES.md) — speech to text: Sarvam or the free TinyASR, chosen in Admin
 - [docs/API.md](docs/API.md) — REST API reference
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components, audio routing, feedback-loop prevention, latency design
 - [docs/PROVIDER_EVALUATION.md](docs/PROVIDER_EVALUATION.md) — Sarvam API research, trade-offs, alternatives

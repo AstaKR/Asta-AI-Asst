@@ -64,7 +64,9 @@ credit exhaustion stops processing without retries · `TRANSLATION_ENABLED=false
 - [ ] Secret management (not plain `.env` on servers); rotate keys; separate dev/prod Sarvam keys with spending limits
 - [ ] Monitoring: worker errors, provider error rates, latency p95, usage vs budget alerts
 - [x] Account hardening: login lockout and email-code password reset are built. Open: SMTP account on the server, optional SSO
-- [ ] Privacy review: user-facing privacy notice, provider DPA/terms, DPDP compliance
+- [x] Public pages: `/privacy`, `/terms`, `/refund`, `/contact`, `/delete-account`. Users delete their own account in Settings → Security.
+- [ ] Fill in Admin → API keys → *Contact details* (the Contact page is empty until then)
+- [ ] Privacy review: a lawyer or the owner checks the texts in `frontend/src/pages/LegalPage.tsx`, provider DPA/terms, DPDP compliance
 - [ ] Load test concurrency against provider rate limits (STT 20 concurrent sockets, TTS 30/min on starter plan)
 - [ ] Counter mode: set `RAZORPAY_*` and the webhook URL, create plans in admin with a `razorpay_plan_id`, shared cache (Redis, `REDIS_URL`) so pairing and PIN lockouts hold across processes, `TRUSTED_PROXIES` set to the number of proxies in front (otherwise the client address is the socket address), customer-facing notice on the counter that voice and text go to the AI provider (nothing is stored here)
 - [ ] Accessibility review of the call screen (keyboard, screen reader live regions) and mobile device testing

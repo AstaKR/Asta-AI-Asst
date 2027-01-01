@@ -47,6 +47,12 @@ conversation stays on the phone. **Photo translate**: take a photo or choose an 
 screenshots), crop it, and get the text line by line with its translation. Both need `ANTHROPIC_API_KEY` on
 the server (or `GROQ_API_KEY`); photos use `expo-image-picker` / `expo-image-manipulator` (native — included in the next build).
 
+**Shop counter** (Tools → *Shop counter*): start the trial, pair tablets, set the staff PIN, see minutes used and share the last
+30 days as CSV. The tablet itself runs the website's `/counter` page.
+
+**Account**: Settings → Security has the policy links (they open on the server's website) and *Delete account*. Administration
+pages are on the website only.
+
 **Meetings** (Home → *Meetings & recordings*):
 - History: search titles/transcripts/notes, filter by language or status, pull to refresh.
 - New meeting: *Live translate* (live transcript + translation through the translation worker; the phone saves the

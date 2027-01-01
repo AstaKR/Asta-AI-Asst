@@ -6,6 +6,7 @@ import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { ApiError, api, type LanguageSelection } from "../../api";
 import { useAuth } from "../../auth";
 import { LANGUAGE_NAMES } from "../../lib/languages";
+import { LegalLinks } from "../../components/LegalLinks";
 import { PlanCard } from "../../components/PlanCard";
 import { Banner, Button, Field, ListItem, Muted, Screen, colors, styles } from "../../components/ui";
 import { getApiUrl } from "../../config";
@@ -211,6 +212,43 @@ function PhoneCard() {
   );
 }
 
+function DeleteAccountCard() {
+  const { user, deleteAccount } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (user?.is_staff) return null; // the server refuses it for administrators
+
+  async function remove() {
+    setBusy(true);
+    setError("");
+    try {
+      await deleteAccount(password);
+      router.replace("/login");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not delete the account");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ paddingVertical: 18, marginTop: 10, borderTopWidth: 1, borderColor: colors.line, gap: 10 }}>
+      <Text style={styles.label}>Delete account</Text>
+      <Muted>Removes your profile, contacts, meetings, recordings and paid days for good. The other person keeps their own record of your calls.</Muted>
+      {error ? <Banner tone="danger">{error}</Banner> : null}
+      {!open ? <Button label="Delete my account" variant="secondary" onPress={() => setOpen(true)} /> : <>
+        <Field label="Your password" secureTextEntry autoCapitalize="none" autoComplete="current-password" value={password} onChangeText={setPassword} maxLength={128} />
+        <Button label="Delete for good" variant="danger" busy={busy} disabled={!password} onPress={() => Alert.alert("Delete your account?", "This cannot be undone.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Delete", style: "destructive", onPress: () => void remove() },
+        ])} />
+        <Button label="Cancel" variant="secondary" disabled={busy} onPress={() => { setOpen(false); setPassword(""); setError(""); }} />
+      </>}
+    </View>
+  );
+}
+
 /** The robot helper: whether it is shown, and whether "call Ravi" dials without a tap on Call. */
 function RobotCard() {
   const { user, updatePreferences } = useAuth();
@@ -376,6 +414,8 @@ export default function Settings() {
         <Muted style={{ marginTop: 14, textAlign: "center" }}>
           AI translations can contain mistakes. Saving a call requires everyone’s consent.
         </Muted>
+        <LegalLinks />
+        <DeleteAccountCard />
         </View>
       </ScrollView>
     </Screen>
