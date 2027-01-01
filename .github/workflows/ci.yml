@@ -66,6 +66,10 @@ jobs:
               -v "$PWD/deploy/$file:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine \
               caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           done
+      - name: Check what the proxy really answers
+        run: |
+          bash deploy/check-proxy.sh deploy/Caddyfile
+          bash deploy/check-proxy.sh deploy/Caddyfile.selfhosted
 
   web:
     runs-on: ubuntu-latest

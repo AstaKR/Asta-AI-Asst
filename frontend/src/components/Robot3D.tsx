@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import sceneUrl from "../scene/scene.html?url";
 import { Companion } from "./Companion";
 
 export type RobotMood = "idle" | "listening" | "thinking" | "talking" | "happy";
@@ -11,21 +12,15 @@ const FLAT = { idle: undefined, happy: undefined, thinking: "busy", listening: "
  */
 export function Robot3D({ mood, focused }: { mood: RobotMood; focused: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [html, setHtml] = useState("");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    import("../scene/scene.html?raw").then((m) => { if (active) setHtml(m.default); }).catch(() => undefined);
     function hear(e: MessageEvent) {
       if (!frame.current || e.source !== frame.current.contentWindow || typeof e.data !== "string") return;
       setReady((JSON.parse(e.data) as { type: string }).type === "ready");
     }
     window.addEventListener("message", hear);
-    return () => {
-      active = false;
-      window.removeEventListener("message", hear);
-    };
+    return () => window.removeEventListener("message", hear);
   }, []);
 
   useEffect(() => {
@@ -40,7 +35,7 @@ export function Robot3D({ mood, focused }: { mood: RobotMood; focused: boolean }
   return (
     <div className="asta-3d" data-ready={ready} aria-hidden="true">
       {!ready && <Companion focused={focused} busy={false} mood={FLAT[mood]} />}
-      {html && <iframe ref={frame} srcDoc={html} title="" tabIndex={-1} />}
+      <iframe ref={frame} src={sceneUrl} title="" tabIndex={-1} />
     </div>
   );
 }

@@ -121,3 +121,19 @@ def test_session_is_renewed_at_most_once_a_day():
     assert first.status_code == 200 and "sessionid" in first.cookies  # cookie re-issued with a fresh expiry
     second = client.get("/api/auth/me/")
     assert second.status_code == 200 and "sessionid" not in second.cookies  # not rewritten on every request
+
+
+@pytest.mark.django_db
+def test_the_django_admin_page_has_the_same_lock(client):
+    User.objects.create_user(username="boss", password=PASSWORD, is_staff=True, is_superuser=True)
+
+    def sign_in(password, name="boss"):
+        return client.post("/admin/login/?next=/admin/", {"username": name, "password": password})
+
+    assert sign_in(PASSWORD).status_code == 302
+    client.logout()
+    for _ in range(3):
+        assert b"correct username and password" in sign_in("wrong").content
+    locked = sign_in(PASSWORD)
+    assert locked.status_code == 200 and b"Too many failed sign-in attempts" in locked.content
+    assert attempt("boss", PASSWORD).status_code == 429  # one count for both pages

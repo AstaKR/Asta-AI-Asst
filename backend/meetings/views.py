@@ -35,6 +35,7 @@ from .serializers import (
     InternalSegmentSerializer,
     LiveMeetingSerializer,
     MeetingDetailSerializer,
+    MeetingFilterSerializer,
     MeetingListSerializer,
     MeetingUpdateSerializer,
     MeetingUploadSerializer,
@@ -87,8 +88,10 @@ class MeetingListCreateView(APIView):
 
     def get(self, request):
         qs = Meeting.objects.filter(owner=request.user).annotate(segment_count=Count("segments"))
-        p = request.query_params
-        if q := p.get("q", "").strip():
+        filters = MeetingFilterSerializer(data={k: v for k, v in request.query_params.items() if v})
+        filters.is_valid(raise_exception=True)
+        p = filters.validated_data
+        if q := p.get("q", ""):
             matching = TranscriptSegment.objects.filter(meeting__owner=request.user).filter(
                 Q(original_text__icontains=q) | Q(translated_text__icontains=q)
             ).values("meeting_id")
@@ -253,6 +256,10 @@ class MeetingAudioView(APIView):
         except audio_lib.InvalidAudio as exc:
             meeting.audio.delete(save=False)
             return Response({"file": [str(exc)]}, status=400)
+        if info.duration_seconds > settings.MEETING_MAX_DURATION_SECONDS:
+            meeting.audio.delete(save=False)
+            limit = settings.MEETING_MAX_DURATION_SECONDS // 60
+            return Response({"file": [f"Recordings longer than {limit} minutes are not supported."]}, status=400)
         meeting.duration_seconds = info.duration_seconds
         meeting.save(update_fields=["audio", "audio_original_name", "audio_size", "duration_seconds", "updated_at"])
         MeetingJob.objects.create(meeting=meeting, kind=MeetingJob.Kind.PREPARE)
@@ -446,7 +453,7 @@ class LiveChunkView(APIView):
                 info = audio_lib.probe(tmp)
                 if info.duration_seconds > self.MAX_SECONDS:
                     return Response({"file": [f"Send chunks of at most {self.MAX_SECONDS} seconds."]}, status=400)
-                pcm = audio_lib.decode_pcm16(tmp)
+                pcm = audio_lib.decode_pcm16(tmp, max_seconds=self.MAX_SECONDS + 2)
             except audio_lib.InvalidAudio as exc:
                 return Response({"file": [str(exc)]}, status=400)
         finally:

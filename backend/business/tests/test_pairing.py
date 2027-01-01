@@ -117,3 +117,20 @@ def test_tablet_can_unpair_itself_with_the_staff_pin(make_business):
     assert tab.post("/api/counter/heartbeat/", format="json").status_code == 401
     # the slot is free again
     assert pair(issue(owner, name="Again")).status_code == 200
+
+
+def test_unpairing_cannot_be_used_to_guess_the_pin(make_business):
+    _, owner, _ = make_business()
+    owner.put("/api/business/pin/", {"pin": "4321"}, format="json")
+    tab = device_client(pair(issue(owner)).json()["token"])
+    for i in range(5):
+        assert tab.post("/api/counter/unpair/", {"pin": f"000{i}"}, format="json").status_code == 400
+    assert tab.post("/api/counter/unpair/", {"pin": "4321"}, format="json").status_code == 429
+    assert tab.post("/api/counter/verify-pin/", {"pin": "4321"}, format="json").status_code == 429
+    assert CounterDevice.objects.get().revoked_at is None
+
+
+def test_an_odd_device_header_is_refused_not_an_error(db):
+    from rest_framework.test import APIClient
+
+    assert APIClient().get("/api/counter/config/", HTTP_AUTHORIZATION=b"Device \xff\xfe").status_code == 401

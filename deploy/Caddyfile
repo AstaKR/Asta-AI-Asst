@@ -22,17 +22,51 @@
 		file_server
 	}
 
+	# A file that does not exist (/.env, /backup.zip) is "not found", not the app page: security scanners read 200 as a leak.
+	@missing {
+		path_regexp (/\.|\.[A-Za-z0-9]+$)
+		not path /api/* /admin/* /static/*
+		not {
+			file {
+				root /srv/web
+				try_files {path}
+			}
+		}
+	}
+	handle @missing {
+		respond "Not found" 404
+	}
+
 	# React single-page app
 	handle {
 		root * /srv/web
+		# Ask for the page again after an update, or browsers keep showing the old version.
+		@page not path /assets/*
+		header @page Cache-Control no-cache
 		try_files {path} /index.html
 		file_server
 	}
 
+	# "defer": set after the backend answered, replacing its own copies, so no header is sent twice.
 	header {
+		defer
+		-Server
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
 		Permissions-Policy "camera=(self), geolocation=(), microphone=(self)"
+	}
+	# What a page may load. The 3D robot is one fixed file with its script inside, shown in a frame by our own pages only.
+	@scene path_regexp ^/assets/scene-[A-Za-z0-9_-]+\.html$
+	@notScene not path_regexp ^/assets/scene-[A-Za-z0-9_-]+\.html$
+	header @scene {
+		defer
+		X-Frame-Options SAMEORIGIN
+		Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; frame-ancestors 'self'"
+	}
+	header @notScene {
+		defer
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss: https://*.livekit.cloud; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 }

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import av
 import numpy as np
+from django.conf import settings
 
 STT_RATE = 16000
 ALLOWED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".mp4", ".aac", ".webm", ".ogg", ".oga", ".opus", ".flac"}
@@ -16,6 +17,24 @@ ALLOWED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".mp4", ".aac", ".webm", ".ogg", "
 
 class InvalidAudio(ValueError):
     pass
+
+
+def _default_limit() -> float:
+    return settings.MEETING_MAX_DURATION_SECONDS + 60
+
+
+def _frames(container, stream, max_seconds: float):
+    """Decoded frames, stopping once the sound really lasts longer than `max_seconds`.
+
+    The length written in a file can be a lie: a small file may unpack to hours of audio and fill the memory.
+    Checked before resampling, because one frame with a tiny sample rate would already grow thousands of times.
+    """
+    seconds = 0.0
+    for frame in container.decode(stream):
+        seconds += frame.samples / frame.sample_rate if frame.sample_rate else 0
+        if seconds > max_seconds:
+            raise InvalidAudio("The recording is longer than allowed.")
+        yield frame
 
 
 @dataclass(frozen=True)
@@ -56,6 +75,8 @@ def probe(path: str | Path) -> AudioInfo:
             for frame in container.decode(stream):
                 samples += frame.samples
                 rate = frame.sample_rate
+                if rate and samples / rate > _default_limit():
+                    break  # long enough to be refused; no need to decode the rest
             duration = samples / rate if rate else 0
         else:
             # Prove that at least one frame decodes (catches truncated/corrupt files).
@@ -71,17 +92,19 @@ def probe(path: str | Path) -> AudioInfo:
     return AudioInfo(duration_seconds=round(duration, 3), codec=codec, sample_rate=rate, channels=channels)
 
 
-def decode_pcm16(path: str | Path, rate: int = STT_RATE) -> bytes:
-    """Decodes any supported file to mono 16-bit PCM at `rate`."""
+def decode_pcm16(path: str | Path, rate: int = STT_RATE, *, max_seconds: float | None = None) -> bytes:
+    """Decodes any supported file to mono 16-bit PCM at `rate`. Raises InvalidAudio past `max_seconds` of real sound."""
     container, stream = _open(path)
     resampler = av.AudioResampler(format="s16", layout="mono", rate=rate)
     out = bytearray()
     try:
-        for frame in container.decode(stream):
+        for frame in _frames(container, stream, max_seconds or _default_limit()):
             for rf in resampler.resample(frame):
                 out.extend(rf.to_ndarray().tobytes())
         for rf in resampler.resample(None):
             out.extend(rf.to_ndarray().tobytes())
+    except InvalidAudio:
+        raise
     except Exception as exc:
         raise InvalidAudio("The audio data is corrupt or unsupported.") from exc
     finally:
@@ -89,7 +112,7 @@ def decode_pcm16(path: str | Path, rate: int = STT_RATE) -> bytes:
     return bytes(out)
 
 
-def write_playback_mp3(src: str | Path, dst: str | Path, rate: int = 22050, bitrate: int = 64000) -> None:
+def write_playback_mp3(src: str | Path, dst: str | Path, rate: int = 22050, bitrate: int = 64000, *, max_seconds: float | None = None) -> None:
     """A constant-bitrate MP3 copy: seekable in every browser (MediaRecorder WebM often is not)."""
     container, stream = _open(src)
     out = av.open(str(dst), "w", format="mp3")
@@ -97,7 +120,7 @@ def write_playback_mp3(src: str | Path, dst: str | Path, rate: int = 22050, bitr
         ost = out.add_stream("libmp3lame", rate=rate, layout="mono")
         ost.bit_rate = bitrate
         resampler = av.AudioResampler(format=ost.codec_context.format.name, layout="mono", rate=rate)
-        for frame in container.decode(stream):
+        for frame in _frames(container, stream, max_seconds or _default_limit()):
             frame.pts = None
             for rf in resampler.resample(frame):
                 for packet in ost.encode(rf):

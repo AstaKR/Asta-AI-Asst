@@ -5,8 +5,11 @@
 .phrase button:hover:not(:disabled),.phrase [aria-expanded=true] {background:var(--color-brand-soft)}
 .phrase button:disabled {opacity:.55;cursor:default}
 .phrase button svg {width:19px;height:19px}
-.phrase-history {max-height:260px;overflow:auto;border-block:1px solid var(--color-line);margin-bottom:22px}
-.phrase-history >button {display:grid;width:100%;grid-template-columns:1fr 1fr;text-align:left;padding:12px 6px;border-radius:8px;border-top:1px solid var(--color-line)}
+.phrase-history {max-width:760px;margin:28px auto 0}
+.phrase-history >div,.phrase-history h2 {display:flex;align-items:center;gap:8px}
+.phrase-history >div {justify-content:space-between}
+.phrase-history h2 {font-weight:650;color:var(--color-ink)}
+.phrase-history >button {display:grid;width:100%;grid-template-columns:1fr 1fr;overflow-wrap:anywhere;text-align:left;padding:12px 6px;border-radius:8px;border-top:1px solid var(--color-line)}
 .phrase-history >button span {color:var(--color-muted)}
 .phrase-pair {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;max-width:520px;margin:auto;gap:12px}
 .phrase-pair label {display:flex;align-items:center;flex-direction:column;color:var(--color-muted);font-size:13px}

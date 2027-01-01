@@ -88,12 +88,12 @@ def build_runtime() -> None:
     for f in (REPO / "backend" / "requirements.txt", REPO / "translation_worker" / "requirements.txt"):
         for line in f.read_text(encoding="utf-8").splitlines():
             line = line.split("#")[0].strip()
-            if line and not line.lower().startswith("pytest"):
+            if line and not line.lower().startswith(("pytest", "-c ")):
                 reqs.append(line)
     req_file = BUILD / "requirements.txt"
     req_file.write_text("\n".join(sorted(set(reqs)) + EXTRA_PACKAGES) + "\n", encoding="utf-8")
     site = rt / "Lib" / "site-packages"
-    sh([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location", "--only-binary=:all:", "--target", str(site), "-r", str(req_file)])
+    sh([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location", "--only-binary=:all:", "--target", str(site), "-c", str(REPO / "constraints.txt"), "-r", str(req_file)])
     shutil.rmtree(site / "bin", ignore_errors=True)
     for p in site.rglob("__pycache__"):
         shutil.rmtree(p, ignore_errors=True)

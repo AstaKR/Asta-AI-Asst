@@ -201,7 +201,9 @@ class EmailVerifyConfirmView(APIView):
 
 
 class ChangePasswordView(APIView):
-    """Signed-in user changes their password. This device stays signed in; other web sessions are signed out by Django."""
+    """Signed-in user changes their password. This device stays signed in, every other one is signed out.
+
+    The phone app gets a new token back; web sessions elsewhere are ended by Django."""
 
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth"
@@ -219,6 +221,9 @@ class ChangePasswordView(APIView):
         user.set_password(data.validated_data["new_password"])
         user.save(update_fields=["password"])
         OTPChallenge.objects.filter(owner=user, consumed=False).update(consumed=True)
+        Token.objects.filter(user=user).delete()
+        if isinstance(request.auth, Token):
+            return Response({"token": Token.objects.create(user=user).key})
         update_session_auth_hash(request, user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 

@@ -114,6 +114,17 @@ class _ConsentMixin(serializers.Serializer):
         return value
 
 
+class MeetingFilterSerializer(serializers.Serializer):
+    """The list's filters. Odd values (a wrong date, control characters) are refused here instead of failing in the database."""
+
+    q = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    language = serializers.CharField(required=False, max_length=20)
+    status = serializers.CharField(required=False, max_length=20)
+    source = serializers.CharField(required=False, max_length=20)
+    date_from = serializers.DateField(required=False)
+    date_to = serializers.DateField(required=False)
+
+
 class MeetingUploadSerializer(_ConsentMixin):
     file = serializers.FileField()
     title = serializers.CharField(max_length=200)

@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { Keyboard, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 
 import { ApiError, quickApi, quickSpeakApi } from "../api";
@@ -46,10 +46,10 @@ export default function InstantTranslateScreen() {
   const [copied, setCopied] = useState(false);
   const [result, setResult] = useState<QuickResult | null>(null);
   const [history, setHistory] = useState<QuickResult[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [visible, setVisible] = useState(true);
   const onScreen = useRef(true);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const t = useQuickTranslate(30, true);
   const { play, cancel } = t;
 
@@ -154,7 +154,7 @@ export default function InstantTranslateScreen() {
     setSpeaker("left");
     setResult(r);
     setCopied(false);
-    setShowHistory(false);
+    scroller.current?.scrollTo({ y: 0 });
   }
 
   async function finish(who: Side) {
@@ -172,7 +172,7 @@ export default function InstantTranslateScreen() {
     setResult(null);
     setSeconds(0);
     setPicking(null);
-    setShowHistory(false);
+    if (text.trim() === result?.original) setText(""); // already in the history; an unsent draft stays
     setSpeaker(who);
     void t.start(who, () => void finish(who));
   }
@@ -212,35 +212,13 @@ export default function InstantTranslateScreen() {
 
   return (
     <Screen>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>
+      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 30 }}>
         <View style={{ ...row, justifyContent: "space-between", marginBottom: 8 }}>
           <View style={row}>
             <Switch accessibilityLabel="Speak the translation" value={speak} disabled={locked} onValueChange={setSpeak} trackColor={{ true: colors.brand }} />
             <Muted>Auto voice</Muted>
           </View>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHistory }} disabled={locked}
-            onPress={() => { setShowHistory(!showHistory); setPicking(null); }} style={{ ...row, minHeight: 44 }}>
-            <Icon name="time-outline" color={colors.brand} size={18} />
-            <Text style={link}>Recent {history.length || ""}</Text>
-          </Pressable>
         </View>
-        {showHistory && (
-          <View style={{ marginBottom: 18 }}>
-            <View style={{ ...row, justifyContent: "space-between" }}>
-              <Muted>{history.length ? "This session" : "No translations yet"}</Muted>
-              {!!history.length && <Pressable accessibilityRole="button" onPress={() => setHistory([])} style={{ minHeight: 44, justifyContent: "center" }}><Text style={link}>Clear history</Text></Pressable>}
-            </View>
-            <ScrollView nestedScrollEnabled style={{ maxHeight: 220 }}>
-              {history.map((r, i) => (
-                <Pressable key={history.length - i} disabled={locked} accessibilityRole="button" onPress={() => showAgain(r)} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-                  <Muted>{meetingLanguageName(r.source_language)} → {meetingLanguageName(r.target_language)}</Muted>
-                  <Text numberOfLines={1} style={{ color: colors.muted }}>{r.original}</Text>
-                  <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.sansBold }}>{r.translation}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          </View>
-        )}
 
         <View style={{ minHeight: 104, justifyContent: "flex-end", gap: 6 }} accessibilityLiveRegion="polite">
           {result && said ? (
@@ -309,7 +287,7 @@ export default function InstantTranslateScreen() {
               <Icon name="trash-outline" size={19} color={colors.muted} />
             </Pressable>}
             <Pressable disabled={!canTranslate} accessibilityRole="button"
-              onPress={() => { Keyboard.dismiss(); setPicking(null); setShowHistory(false); void translateText(text.trim(), langs.left, langs.right, speak); }}
+              onPress={() => { Keyboard.dismiss(); setPicking(null); void translateText(text.trim(), langs.left, langs.right, speak); }}
               style={{ ...row, backgroundColor: colors.brand, paddingHorizontal: 14, minHeight: 46, borderRadius: 24, opacity: canTranslate ? 1 : 0.55 }}>
               <Text style={{ ...link, color: "#fff" }}>Translate</Text><Icon name="arrow-forward" size={17} color="#fff" />
             </Pressable>
@@ -319,6 +297,24 @@ export default function InstantTranslateScreen() {
         {!text && !locked && <View style={{ ...row, justifyContent: "center", gap: 18, flexWrap: "wrap" }}>
           {examples[langs.left]?.map((sample) => <Pressable accessibilityRole="button" key={sample} onPress={() => setText(sample)} style={{ minHeight: 48, justifyContent: "center" }}><Text style={link}>{sample}</Text></Pressable>)}
         </View>}
+        {!!history.length && (
+          <View style={{ marginTop: 18 }}>
+            <View style={{ ...row, justifyContent: "space-between" }}>
+              <View style={row}>
+                <Icon name="time-outline" color={colors.brand} size={18} />
+                <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: fonts.sansBold, fontSize: 16 }}>History</Text>
+              </View>
+              <Pressable accessibilityRole="button" disabled={locked} onPress={() => setHistory([])} style={{ minHeight: 44, justifyContent: "center" }}><Text style={link}>Clear history</Text></Pressable>
+            </View>
+            {history.map((r, i) => (
+              <Pressable key={history.length - i} disabled={locked} accessibilityRole="button" onPress={() => showAgain(r)} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line }}>
+                <Muted>{meetingLanguageName(r.source_language)} → {meetingLanguageName(r.target_language)}</Muted>
+                <Text style={{ color: colors.muted }}>{r.original}</Text>
+                <Text style={{ color: colors.ink, fontFamily: fonts.sansBold }}>{r.translation}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
         <Muted style={{ fontSize: 12, textAlign: "center", marginTop: 8 }}>Up to 30 seconds per phrase. Nothing is saved.</Muted>
       </ScrollView>
     </Screen>

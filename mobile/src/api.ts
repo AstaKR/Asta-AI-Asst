@@ -108,7 +108,7 @@ export const api = {
   verifyPhone: (number: string, code: string) => request<User>("/auth/phone/", "PUT", { number, code }),
   removePhone: () => request<User>("/auth/phone/", "DELETE"),
   changePassword: (old_password: string, new_password: string) =>
-    request<void>("/auth/password/change/", "POST", { old_password, new_password }),
+    request<{ token?: string } | undefined>("/auth/password/change/", "POST", { old_password, new_password }),
   deleteAccount: (password: string) => request<void>("/auth/delete/", "POST", { password }),
   requestPasswordReset: (email: string) =>
     request<{ sent_to: string; expires_in: number; resend_in: number }>("/auth/password/reset/request/", "POST", { email }),

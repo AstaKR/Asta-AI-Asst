@@ -67,7 +67,7 @@ def biz(make_business):
 
 def test_verify_signature_accepts_only_the_exact_hmac():
     good = hmac.new(b"s", b"body", hashlib.sha256).hexdigest()
-    assert verify_signature(b"body", good, "s") and not verify_signature(b"body", "0" * 64, "s") and not verify_signature(b"body", "", "s")
+    assert verify_signature(b"body", good, "s") and not verify_signature(b"body", "0" * 64, "s") and not verify_signature(b"body", "", "s") and not verify_signature(b"body", "é", "s")
 
 
 def test_bad_signature_returns_400_and_changes_nothing(biz, paid_plan):

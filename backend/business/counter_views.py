@@ -104,6 +104,19 @@ class ConfigView(APIView):
         )
 
 
+def _check_pin(request) -> Response | None:
+    """None when the staff PIN is right, otherwise the refusal. Every PIN question shares one count per tablet."""
+    device = request.auth
+    key = f"counter-pin-fail:{device.id}"
+    if cache.get(key, 0) >= MAX_WRONG_PINS:
+        return Response({"detail": "Too many wrong PINs. Try again in ten minutes."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+    if not check_password(str(request.data.get("pin", "")), device.business.counter_pin_hash):
+        _count_failure(key, WRONG_PIN_WINDOW_SECONDS)
+        return Response({"detail": "That PIN is not correct."}, status=status.HTTP_400_BAD_REQUEST)
+    cache.delete(key)
+    return None
+
+
 class VerifyPinView(APIView):
     """Unlocks the tablet's settings screen. Five wrong tries lock it for ten minutes."""
 
@@ -112,17 +125,9 @@ class VerifyPinView(APIView):
 
     def post(self, request):
         device = request.auth
-        key = f"counter-pin-fail:{device.id}"
-        if cache.get(key, 0) >= MAX_WRONG_PINS:
-            return Response({"detail": "Too many wrong PINs. Try again in ten minutes."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-        stored = device.business.counter_pin_hash
-        if not stored:
+        if not device.business.counter_pin_hash:
             return Response({"detail": "No staff PIN is set. Ask the owner to set one in the Business page."}, status=status.HTTP_400_BAD_REQUEST)
-        if not check_password(str(request.data.get("pin", "")), stored):
-            _count_failure(key, WRONG_PIN_WINDOW_SECONDS)
-            return Response({"detail": "That PIN is not correct."}, status=status.HTTP_400_BAD_REQUEST)
-        cache.delete(key)
-        return Response({"ok": True})
+        return _check_pin(request) or Response({"ok": True})
 
 
 class HeartbeatView(APIView):
@@ -206,9 +211,8 @@ class UnpairView(APIView):
 
     def post(self, request):
         device = request.auth
-        stored = device.business.counter_pin_hash
-        if stored and not check_password(str(request.data.get("pin", "")), stored):
-            return Response({"detail": "That PIN is not correct."}, status=status.HTTP_400_BAD_REQUEST)
+        if device.business.counter_pin_hash and (refused := _check_pin(request)):
+            return refused
         device.revoked_at = timezone.now()
         device.save(update_fields=["revoked_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
